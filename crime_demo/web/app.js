@@ -13,9 +13,20 @@ function summary(items){return el('div',{class:'summary'},items.map(x=>metric(..
 function panel(title,sub,body,actions=[]){return el('section',{class:'panel'},el('div',{class:'panel-head'},el('div',{},el('h3',{},title),sub?el('p',{},sub):null),actions.length?el('div',{class:'toolbar'},actions):null),body);}
 function table(columns,rows,empty='暂无数据'){if(!rows.length)return el('div',{class:'empty'},empty);return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},columns.map(c=>el('th',{},c[0])))),el('tbody',{},rows.map(r=>el('tr',{},columns.map(c=>el('td',{class:c[2]||''},typeof c[1]==='function'?c[1](r):(r[c[1]]??'—'))))))));}
 function button(text,action,cls='secondary small'){return el('button',{type:'button',class:cls,onclick:()=>Promise.resolve(action()).catch(e=>message(e.message))},text);}
-async function api(url,data){const headers={};const options={credentials:'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&state.user)showLogin();throw new Error(result.error||'请求失败');}return result;}
-function setProfile(data){state.profile=data.profile;state.csrf=data.csrf;state.permissions=new Set(data.profile.map(r=>r.permission_code).filter(Boolean));state.roles=[...new Set(data.profile.map(r=>r.role_code).filter(Boolean))];state.user=data.profile[0]?.user_name||'';state.userId=data.profile[0]?.user_id||'';$('#identity-role').textContent=state.roles.map(x=>roleNames[x]||x).join(' / ');$('#identity-user').textContent=state.user;}
+async function api(url,data){const aggregate=data===undefined && /^\/api\/(statistics|categories)(?:[/?]|$)/.test(url);
+  // Public queries use an independent database account. Ignore its cookie changes.
+  const headers={};const options={credentials:aggregate?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!aggregate&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(result.error||'请求失败');}return result;}
+function setProfile(data){
+  const destination=data.profile.length?'工作台':'首页';
+  $('#home-link').textContent=destination;
+  $('#go-home').setAttribute('aria-label','返回'+destination);state.profile=data.profile;state.csrf=data.csrf;state.permissions=new Set(data.profile.map(r=>r.permission_code).filter(Boolean));state.roles=[...new Set(data.profile.map(r=>r.role_code).filter(Boolean))];state.user=data.profile[0]?.user_name||'';state.userId=data.profile[0]?.user_id||'';$('#identity-role').textContent=state.roles.map(x=>roleNames[x]||x).join(' / ');$('#identity-user').textContent=state.user;}
 function home(){
+  if(state.user){
+    state.page='';
+    buildNav();
+    loadPage();
+    return;
+  }
   $('#home').hidden=false;$('#app').hidden=true;$('#home-link').hidden=true;
   $('#content').replaceChildren();state.page='';
   if($('#modal').open)$('#modal').close();
@@ -300,7 +311,7 @@ $('#go-home').onclick=home;$('#home-link').onclick=home;
 $('#sign-in').onclick=loginDialog;$('#dismiss').onclick=()=>$('#login-page').close();
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>enter(b.dataset.page));
 if(sessionStorage.getItem('staff'))api('/api/profile').then(data=>{
-  if(!state.page){showApp(data);home();}
+  if(!state.user){showApp(data);loadPage();}
 }).catch(()=>sessionStorage.removeItem('staff'));
 async function createCase(){
   const districts=await api('/api/district-options');
