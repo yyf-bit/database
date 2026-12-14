@@ -61,3 +61,6 @@
 阶段三已完成，本地提交 b365d19。下一步可在浏览器强制刷新后登录，切换公共统计、犯罪分类、工作台，再退出核对首页。
 2026-12-15 分区登录。已确认 cases 和 accounts 共用登录弹窗。下一步按入口重建选项，案件工作台显示两名办案人员和辖区管理人员，系统维护仅技术人员，通用入口显示全部。同步运行目录并提交。
 已修改 crime_demo/web/app.js 并同步 crime_demo/bin/web/app.js。每次打开重建账号列表并更新标题和提示。未运行浏览器测试。
+分区登录提交 a4cc337。下一步可交替打开三个入口，核对账号数量依次为 3、1、4。
+2026-12-15 热力图。已查 import_all_data.sql 未保存经纬度。计划按原始 CSV 案号去重生成年度来源网格，接入公共统计并同步 bin/web。验收关注覆盖数、筛选和坐标隐私。
+build_heatmap.py 已生成 index.html 静态网格。LAPD 1002654/1004894，LASD 693960/736783。crime_demo/web/app.js 和 style.css 已接入统计页并同步 bin/web。原始文件变更后重跑 python build_heatmap.py 并同步 index.html。未做浏览器测试。

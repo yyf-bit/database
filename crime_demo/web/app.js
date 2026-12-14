@@ -208,6 +208,100 @@ function statusPanel(data){
   year.onchange=draw;draw();
   return panel('来源案件状态','按案件发生年份汇总。逮捕或其他处理不等于结案。LASD 未提供状态，系统结案数只统计在本站完成结案的案件。',body,[year]);
 }
+function heatPanel(){
+  const data=JSON.parse($('#la-grid').textContent);
+  const filter=(label,values)=>el('select',{'aria-label':label},values.map(v=>el('option',{value:v},v)));
+  const year=filter('地图年份',['全部年份','2024','2023','2022','2021','2020']);
+  const source=filter('地图来源',['全部来源','LAPD','LASD']);
+  const tiles=el('div'),canvas=el('canvas',{'aria-label':'洛杉矶案件热力图，拖动平移，点击网格查看案件数'});
+  const info=el('div',{class:'grid-info'}),legend=el('div',{class:'grid-info'});
+  const map=el('div',{class:'la-map'},tiles,canvas,el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener'},'© OpenStreetMap contributors'));
+  const colors=['#359ad4','#10b9aa','#f4d643','#fb8a32','#d82b45'];
+  let z=10,cx,cy,drag,boxes=[];
+  const x=lon=>(lon+180)/360*256*2**z;
+  const y=lat=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*256*2**z;
+  function reset(){z=map.clientWidth<550?9:10;cx=x(-118.27);cy=y(34.06);draw();}
+  function draw(){
+    const w=map.clientWidth,h=map.clientHeight;
+    if(!w)return;
+ 
+    cx=Math.max(x(-119),Math.min(x(-117.6),cx));cy=Math.max(y(34.9),Math.min(y(32.7),cy));
+    const left=cx-w/2,top=cy-h/2;
+    const keep=new Set();
+    for(let i=Math.floor(left/256);i*256<left+w;i++){
+      for(let j=Math.floor(top/256);j*256<top+h;j++){
+        const key=[z,i,j].join('/');
+        let img=tiles.querySelector('[data-tile="'+key+'"]');
+        if(!img){
+          img=el('img',{alt:'',src:'https://tile.openstreetmap.org/'+key+'.png'});
+          img.dataset.tile=key;
+          img.onerror=()=>{img.hidden=true;};
+          tiles.append(img);
+        }
+        keep.add(img);
+        img.style.transform='translate('+Math.round(i*256-left)+'px,'+Math.round(j*256-top)+'px)';
+      }
+    }
+    for(const img of [...tiles.children])if(!keep.has(img))img.remove();
+    const ratio=window.devicePixelRatio||1;
+    canvas.width=w*ratio;canvas.height=h*ratio;
+    const ctx=canvas.getContext('2d');
+    ctx.scale(ratio,ratio);
+    const cells=new Map();
+    let total=0,mapped=0;
+    for(const [agency,years] of Object.entries(data)){
+      if(source.selectedIndex&&source.value!==agency)continue;
+      for(const [date,[count,grid]] of Object.entries(years)){
+        if(year.selectedIndex&&year.value!==date)continue;
+        total+=count;
+        for(const [key,n] of Object.entries(grid)){
+          mapped+=n;cells.set(+key,(cells.get(+key)||0)+n);
+        }
+      }
+    }
+    const peak=Math.max(0,...cells.values());
+    const limits=[.01,.05,.2,.5,1].map(f=>Math.ceil(peak*f));
+    boxes=[];
+    ctx.globalAlpha=.66;
+    for(const [key,n] of cells){
+      const lon=key%100/50-119,lat=Math.floor(key/100)/50+32;
+      const l=x(lon)-left,r=x(lon+.02)-left,t=y(lat+.02)-top,b=y(lat)-top;
+      ctx.fillStyle=colors[limits.findIndex(limit=>n<=limit)];
+      ctx.fillRect(l,t,r-l,b-t);
+      boxes.push({l,r,t,b,n});
+    }
+    ctx.globalAlpha=1;ctx.font='bold 13px sans-serif';ctx.textAlign='center';
+    ctx.lineWidth=3;ctx.strokeStyle='white';ctx.fillStyle='#193551';
+    for(const [name,lon,lat] of [['洛杉矶',-118.24,34.05],['圣莫尼卡',-118.49,34.01],['帕萨迪纳',-118.14,34.15],['长滩',-118.19,33.77],['兰开斯特',-118.14,34.7],['圣克拉里塔',-118.54,34.39]]){
+      ctx.strokeText(name,x(lon)-left,y(lat)-top);ctx.fillText(name,x(lon)-left,y(lat)-top);
+    }
+    info.textContent='已上图 '+fmt(mapped)+' 起 · 坐标缺失或范围外 '+fmt(total-mapped)+' 起 · 点击网格查看数量';
+    legend.replaceChildren('每格案件数上限',...limits.map((n,i)=>el('span',{},el('b',{style:'color:'+colors[i]},'■ '),fmt(n))));
+  }
+  function zoom(d){
+    const next=Math.max(8,Math.min(13,z+d));
+    cx*=2**(next-z);cy*=2**(next-z);z=next;draw();
+  }
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
+  canvas.onpointercancel=()=>{tiles.style.transform='';drag=null;canvas.style.transform='';};
+  canvas.onpointermove=e=>{if(drag)tiles.style.transform=canvas.style.transform='translate('+(e.clientX-drag[0])+'px,'+(e.clientY-drag[1])+'px)';};
+  canvas.onpointerup=e=>{
+    if(!drag)return;
+    const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+    canvas.onpointercancel();
+    if(Math.hypot(dx,dy)>4){cx-=dx;cy-=dy;draw();return;}
+    const rect=canvas.getBoundingClientRect(),u=e.clientX-rect.left,v=e.clientY-rect.top;
+    const hit=boxes.find(a=>u>=a.l&&u<a.r&&v>=a.t&&v<a.b);
+    draw();
+    if(hit)canvas.getContext('2d').strokeRect(hit.l,hit.t,hit.r-hit.l,hit.b-hit.t);
+    info.textContent=hit?'所选网格共 '+fmt(hit.n)+' 起案件':'所选位置没有可显示的案件';
+  };
+  year.onchange=source.onchange=draw;
+  const observer=new ResizeObserver(()=>{if(!map.isConnected)observer.disconnect();else if(cx===undefined)reset();else draw();});
+  observer.observe(map);
+  return panel('洛杉矶案件热力图','2020–2024 年原始数据快照 · 按案号去重，每格约 1.8 × 2.2 公里。颜色按筛选结果分级，空白区域可能缺少数据。',el('div',{},map,legend,info),[year,source,button('放大',()=>zoom(1)),button('缩小',()=>zoom(-1)),button('复位',reset)]);
+}
+
 async function renderStatistics(){
   pageHead('公共安全统计','按案件发生时间汇总全库记录。结案数仅反映系统内办理状态，不能用于推算真实破案率。','公开信息');
   const rows=await api('/api/statistics');
@@ -296,7 +390,7 @@ async function renderStatistics(){
   source.onchange=()=>{setAreas();drawPage();};
   for(const ctrl of [area,category,order])ctrl.onchange=()=>drawPage();
   const reset=button('重置',()=>{year.value=years[0];setMonths();month.value=months[0];source.value=category.value=area.value='';order.value='desc';return loadDetails();});
-  $('#content').replaceChildren(sourceCards(rows,districts.length),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
+  $('#content').replaceChildren(sourceCards(rows,districts.length),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
   await loadDetails();
 }
 async function renderReports(){
