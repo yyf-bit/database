@@ -31,7 +31,22 @@ function home(){
   $('#content').replaceChildren();state.page='';
   if($('#modal').open)$('#modal').close();
 }
-function loginDialog(){
+const loginOptions=Array.from($('#username').options);
+function loginDialog(page){
+  const select=$('#username');
+  const previous=select.value;
+  const options=loginOptions.filter(option=>{
+    const maintenance=option.value==='technician_demo';
+    if(page==='accounts')return maintenance;
+    if(page==='cases')return !maintenance;
+    return true;
+  });
+  select.replaceChildren(...options);
+  select.value=options.some(option=>option.value===previous)?previous:options[0].value;
+  $('#role-hint').textContent=roleHints[select.value]||'';
+  const title=page==='accounts'?'系统维护登录':page==='cases'?'案件工作台登录':'工作人员登录';
+  $('#login-page h2').textContent=title;
+  $('#login-page').setAttribute('aria-label',title);
   $('#login-error').textContent='';$('#password').value='';
   $('#login-page').showModal();$('#password').focus();
 }
@@ -42,7 +57,7 @@ function showLogin(){
 }
 function enter(page){
   const entry=pages.find(x=>x[0]===page);
-  if(!entry||!can(entry[2])){if(!state.user)loginDialog();else message('当前身份无权进入该分区');return;}
+  if(!entry||!can(entry[2])){if(!state.user)loginDialog(page);else message('当前身份无权进入该分区');return;}
   $('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;
   state.page=page;buildNav();loadPage();
 }
