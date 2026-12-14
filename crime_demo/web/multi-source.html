@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>多源城市犯罪分析</title>
+<link rel="stylesheet" href="style.css">
+<main><h1>多源城市犯罪事件管理</h1>
+<p>数据来源：LAPD、LASD（2020–2024）。来源辖区保持独立。</p>
+<section class="cards"><div><b>来源</b><span id="sources">—</span></div><div><b>区域</b><span id="areas">—</span></div><div><b>案件</b><span id="events">—</span></div></section>
+<section><h2>查询</h2><label>来源 <select id="source"><option value="">全部</option><option>LAPD</option><option>LASD</option></select></label><label>年份 <input id="year" type="number" min="2020" max="2024" value="2024"></label><button id="load">查询</button></section>
+<table><thead><tr><th>来源</th><th>案件号</th><th>类型</th><th>发生时间</th><th>区域</th><th>地址</th></tr></thead><tbody id="rows"></tbody></table></main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function load(){const q=new URLSearchParams({source:source.value,year:year.value});const r=await fetch('/api/source-cases?'+q);if(!r.ok)return;const d=await r.json();sources.textContent=d.sources??'—';areas.textContent=d.areas??'—';events.textContent=d.events??'—';rows.innerHTML=(d.rows||[]).map(x=>`<tr><td>${esc(x.source_code)}</td><td>${esc(x.source_case_no)}</td><td>${esc(x.case_type)}</td><td>${esc(x.case_time)}</td><td>${esc(x.source_area)}</td><td>${esc(x.address)}</td></tr>`).join('')}
+load.addEventListener('click',load);load();
+</script>

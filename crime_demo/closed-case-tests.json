@@ -1,0 +1,12 @@
+{
+  "passed": 7,
+  "checks": [
+    "stored procedure rejects reopening a closed case",
+    "stored procedure rejects assigning a closed case",
+    "database trigger rejects direct SQL modification by root",
+    "database trigger rejects direct SQL reassignment by root",
+    "an open case can still be closed; test transaction rolled back",
+    "investigating cases can still be assigned; transaction rolled back",
+    "all original case values and audit counts unchanged"
+  ]
+}

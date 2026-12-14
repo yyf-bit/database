@@ -1,0 +1,4 @@
+USE crime_management;
+CREATE TABLE source_status_dict(status_id TINYINT UNSIGNED PRIMARY KEY,source_code VARCHAR(5) NOT NULL,source_status_code VARCHAR(10),source_status_desc VARCHAR(40),source_status_cn VARCHAR(40) NOT NULL,UNIQUE(source_code,source_status_code)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO source_status_dict VALUES (1,'LAPD','IC','Invest Cont','继续调查'),(2,'LAPD','AO','Adult Other','成年人其他处理'),(3,'LAPD','AA','Adult Arrest','成年人被捕'),(4,'LAPD','JA','Juv Arrest','未成年人被捕'),(5,'LAPD','JO','Juv Other','未成年人其他处理'),(6,'LAPD','CC','UNK','未知'),(7,'LAPD','','UNK','未知'),(8,'LASD',NULL,NULL,'未提供');
+CREATE TABLE source_event_status(source_event_id BIGINT UNSIGNED PRIMARY KEY,status_id TINYINT UNSIGNED NOT NULL,case_year SMALLINT NOT NULL,KEY ix_status_year(status_id,case_year),FOREIGN KEY(source_event_id) REFERENCES source_crime_event(source_event_id),FOREIGN KEY(status_id) REFERENCES source_status_dict(status_id)) ENGINE=InnoDB;

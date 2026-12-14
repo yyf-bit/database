@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "schema": "crime_management",
+  "isolated_port": 33079,
+  "checks": [
+    "fresh installation",
+    "table/view/routine/trigger names",
+    "all table row counts",
+    "restored account roles and data scope",
+    "restored business procedure and audit trigger"
+  ]
+}

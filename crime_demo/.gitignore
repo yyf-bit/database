@@ -1,0 +1,5 @@
+/bin/
+/build/
+/test-results.json
+/server.log
+/server.pid

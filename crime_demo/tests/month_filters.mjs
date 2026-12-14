@@ -1,0 +1,38 @@
+import fs from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+const runtime=process.env.USERPROFILE+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules';
+const req=createRequire(runtime+'/__runtime__.cjs');
+const {chromium}=req('playwright');
+const base=new URL('../',import.meta.url);
+const browser=await chromium.launch({channel:'msedge',headless:true});
+try{
+const page=await browser.newPage();
+page.setDefaultTimeout(10000);
+page.on('pageerror',e=>console.log(e.message));
+await page.goto('http://127.0.0.1:'+process.argv[2]);
+await page.locator('[data-page=statistics]').click();
+const box=page.locator('#monthly-details');
+const select=(k,v)=>page.getByLabel(k,{exact:true}).selectOption(v);
+await box.getByText(/匹配 15,461 件/).waitFor();
+console.log(await box.locator('.note').innerText());
+await select('明细来源','LASD');
+await box.getByText(/匹配 10,764 件/).waitFor();
+await box.getByLabel('明细页码').fill('2');
+await box.getByText('跳转').click();
+await box.getByText(/第 2 \//).waitFor();
+await select('明细辖区','LASD / LAKEWOOD');
+await select('明细犯罪大类','C07');
+await select('明细排序','asc');
+console.log(await box.locator('.note').innerText());
+const rows=await box.locator('tbody tr').allInnerTexts();
+if(!rows.length||rows.some(x=>!x.includes('LASD')||!x.includes('LAKEWOOD')||!x.includes('普通盗窃类')))throw Error('filters');
+await select('明细来源','LAPD');
+if(await page.getByLabel('明细辖区').inputValue())throw Error('area');
+await select('明细年份','2020');
+await select('选择月份','2020-01');
+await box.getByText(/2020-01 · 匹配/).waitFor();
+await page.getByText('重置',{exact:true}).click();
+await box.getByText(/匹配 15,461 件/).waitFor();
+console.log('PASS');
+}finally{await browser.close()}

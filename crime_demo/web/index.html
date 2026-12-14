@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>城市犯罪事件管理 · 数据库演示</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<header class="app-header portal-head">
+  <button class="brand" id="go-home" aria-label="返回首页"><span class="brand-mark">城</span><strong>城市犯罪事件管理</strong></button>
+  <div class="identity"><button id="home-link" class="quiet" hidden>首页</button><span id="identity-role"></span><code id="identity-user"></code><button id="logout" class="quiet" hidden>退出登录</button><button id="sign-in" class="primary">工作人员登录</button></div>
+</header>
+<dialog id="login-page" aria-label="工作人员登录">
+<button id="dismiss" class="quiet" aria-label="关闭登录">×</button>
+      <form id="login-form" class="login-form">
+        <p class="eyebrow">身份验证</p><h2>工作人员登录</h2>
+        <p class="muted">请选择身份并输入登录密码。</p>
+        <label for="username">登录身份</label>
+        <select id="username" name="username" autocomplete="username">
+          <option value="officer_demo">普通办案人员甲 · officer_demo</option>
+          <option value="officer_second_demo">普通办案人员乙 · officer_second_demo</option>
+          <option value="manager_demo">辖区管理人员 · manager_demo</option>
+          <option value="technician_demo">技术维护人员 · technician_demo</option>
+        </select>
+        <p id="role-hint" class="role-hint"></p>
+        <label for="password">登录密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="255" placeholder="输入登录密码">
+        <p id="login-error" class="error-text" role="alert"></p>
+        <button id="login-button" type="submit" class="primary wide">登录工作台</button>
+      </form>
+</dialog>
+<main id="home">
+  <p class="eyebrow">洛杉矶地区 · 城市犯罪事件管理</p>
+  <h1>选择访问分区</h1>
+  <section class="portal-grid" aria-label="分区导航">
+    <button data-page="statistics"><small>公众开放</small><strong>公共统计</strong><span>年度趋势、辖区分布与来源状态</span><b>查看统计 →</b></button>
+    <button data-page="categories"><small>公众开放</small><strong>犯罪分类</strong><span>犯罪性质、大类与原始描述</span><b>浏览分类 →</b></button>
+    <button data-page="cases"><small>办案与管理人员</small><strong>案件工作台</strong><span>区域案件办理、负责人调整与分析报告</span><b>进入工作台 →</b></button>
+    <button data-page="accounts"><small>技术维护人员</small><strong>系统维护</strong><span>账号、角色与操作审计</span><b>进入维护区 →</b></button>
+  </section>
+</main>
+<div id="app" hidden>
+    <div class="workspace"><aside class="sidebar"><p class="nav-caption">工作空间</p><nav id="navigation" aria-label="功能导航"></nav><div class="sidebar-foot"><span class="connection-dot"></span>本机 MySQL<br><small>crime_management</small></div></aside>
+      <main id="main"><div class="page-head"><div><p id="page-kicker" class="eyebrow"></p><h1 id="page-title"></h1><p id="page-description" class="muted"></p></div><button id="refresh" class="secondary">刷新数据</button></div><div id="content" aria-live="polite"></div></main>
+    </div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal"><div class="dialog-heading"><h2 id="modal-title"></h2><button id="close-modal" class="quiet" aria-label="关闭">关闭</button></div><div id="modal-body"></div></dialog>
+</body>
+</html>

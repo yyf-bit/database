@@ -1,0 +1,427 @@
+'use strict';
+const $=s=>document.querySelector(s);
+const state={profile:[],csrf:'',page:'',cases:[],permissions:new Set(),roles:[],user:'',userId:''};
+const roleNames={officer:'普通办案人员',manager:'辖区管理人员',regional_manager:'区域负责人',technician:'技术维护人员',public:'公众用户'};
+const statusNames={filed:'已立案',investigating:'调查中',closed:'已结案',active:'正常',disable:'已停用',pending:'待处理',processing:'生成中',completed:'已完成',failed:'失败'};
+const roleHints={officer_demo:'办理当前负责区域内的案件。',officer_second_demo:'办理当前负责区域内的案件。',manager_demo:'查看 LAPD 与 LASD 案件，调整区域负责人。',technician_demo:'管理业务账号和角色，查看操作日志，不查看案件详情。',public_demo:'查看按月份、行政区和类型汇总的公共统计。'};
+function el(tag,attrs={},...children){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2).toLowerCase(),v);else if(k==='class')n.className=v;else if(k==='text')n.textContent=v;else if(k in n)n[k]=v;else n.setAttribute(k,v);}for(const c of children.flat(Infinity)){if(c!==null&&c!==undefined)n.append(c instanceof Node?c:document.createTextNode(String(c)));}return n;}
+function message(text){const t=$('#toast');t.textContent=text;t.hidden=false;clearTimeout(message.timer);message.timer=setTimeout(()=>t.hidden=true,5000);}
+function can(p){return (!state.roles.includes('technician')||['public.read','audit.read','account.manage'].includes(p))&&state.permissions.has(p);}
+function badge(status){return el('span',{class:'badge '+(['closed','active','completed'].includes(status)?'green':['disable','failed'].includes(status)?'red':'blue')},statusNames[status]||status||'—');}
+function metric(label,value,note=''){return el('div',{class:'metric'},el('span',{},label),el('strong',{},value),el('small',{},note));}
+function summary(items){return el('div',{class:'summary'},items.map(x=>metric(...x)));}
+function panel(title,sub,body,actions=[]){return el('section',{class:'panel'},el('div',{class:'panel-head'},el('div',{},el('h3',{},title),sub?el('p',{},sub):null),actions.length?el('div',{class:'toolbar'},actions):null),body);}
+function table(columns,rows,empty='暂无数据'){if(!rows.length)return el('div',{class:'empty'},empty);return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},columns.map(c=>el('th',{},c[0])))),el('tbody',{},rows.map(r=>el('tr',{},columns.map(c=>el('td',{class:c[2]||''},typeof c[1]==='function'?c[1](r):(r[c[1]]??'—'))))))));}
+function button(text,action,cls='secondary small'){return el('button',{type:'button',class:cls,onclick:()=>Promise.resolve(action()).catch(e=>message(e.message))},text);}
+async function api(url,data){const headers={};const options={credentials:'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&state.user)showLogin();throw new Error(result.error||'请求失败');}return result;}
+function setProfile(data){state.profile=data.profile;state.csrf=data.csrf;state.permissions=new Set(data.profile.map(r=>r.permission_code).filter(Boolean));state.roles=[...new Set(data.profile.map(r=>r.role_code).filter(Boolean))];state.user=data.profile[0]?.user_name||'';state.userId=data.profile[0]?.user_id||'';$('#identity-role').textContent=state.roles.map(x=>roleNames[x]||x).join(' / ');$('#identity-user').textContent=state.user;}
+function home(){
+  $('#home').hidden=false;$('#app').hidden=true;$('#home-link').hidden=true;
+  $('#content').replaceChildren();state.page='';
+  if($('#modal').open)$('#modal').close();
+}
+function loginDialog(){
+  $('#login-error').textContent='';$('#password').value='';
+  $('#login-page').showModal();$('#password').focus();
+}
+function showLogin(){
+  setProfile({profile:[],csrf:''});state.permissions=new Set(['public.read']);
+  state.cases=[];state.duty=[];$('#identity-role').textContent='';
+  $('#sign-in').hidden=false;$('#logout').hidden=true;home();
+}
+function enter(page){
+  const entry=pages.find(x=>x[0]===page);
+  if(!entry||!can(entry[2])){if(!state.user)loginDialog();else message('当前身份无权进入该分区');return;}
+  $('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;
+  state.page=page;buildNav();loadPage();
+}
+const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
+function showApp(data){setProfile(data);$('#login-page').close();$('#sign-in').hidden=true;$('#logout').hidden=false;$('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;buildNav();}
+function buildNav(){const allowed=pages.filter(p=>can(p[2]));if(!allowed.some(p=>p[0]===state.page))state.page=can('case.read')?'cases':can('account.manage')?'accounts':allowed[0]?.[0]||'statistics';$('#navigation').replaceChildren(...allowed.map((p,i)=>el('button',{type:'button',class:state.page===p[0]?'active':'',onclick:()=>{state.page=p[0];buildNav();loadPage();}},el('span',{class:'nav-index'},String(i+1).padStart(2,'0')),p[1])));}
+function pageHead(title,description,kicker){$('#page-title').textContent=title;$('#page-description').textContent=description;$('#page-kicker').textContent=kicker;}
+async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
+function openModal(title,body){$('#modal-title').textContent=title;$('#modal-body').replaceChildren(body);if(!$('#modal').open)$('#modal').showModal();}
+function field(label,name,type='text',value='',options={}){let control;if(type==='select'){control=el('select',{name},(options.items||[]).map(([val,text])=>el('option',{value:val},text)));control.value=value;}else if(type==='textarea')control=el('textarea',{name,value,maxLength:options.maxLength||4000});else control=el('input',{name,type,value,...options});if(options.required)control.required=true;return el('div',{class:'field '+(options.full?'full':'')},el('label',{},label,control));}
+function formShell(fields,submitLabel,onSubmit){const form=el('form',{},el('div',{class:'form-grid'},fields));const error=el('p',{class:'form-error',role:'alert'});const submit=el('button',{type:'submit',class:'primary'},submitLabel);form.append(error,el('div',{class:'form-actions'},button('取消',()=>$('#modal').close(),'secondary'),submit));form.addEventListener('submit',async e=>{e.preventDefault();error.textContent='';submit.disabled=true;try{await onSubmit(Object.fromEntries(new FormData(form)));$('#modal').close();message('操作成功，数据库已更新');await loadPage();}catch(err){error.textContent=err.message;}finally{submit.disabled=false;}});return form;}
+function localNow(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+function localDate(s){return s?s.replace(' ','T').slice(0,16):'';}
+function uniqueOptions(rows,key,label){return [...new Map(rows.filter(r=>r[key]).map(r=>[r[key],[r[key],r[label]]])).values()];}
+
+async function renderCases(){
+  const manager=can('case.manage_district');
+  pageHead('案件工作台',manager?'管理 LAPD 与 LASD 两个区域，可调整区域负责人。':'可办理负责区域内的全部案件，已结案记录只读。',manager?'区域管理':'案件办理');
+  const [counts]=await api('/api/case-counts');
+  if(state.page!=='cases')return;
+  const regions=(counts.regions||'').split(',').filter(Boolean);
+  const body=el('div'),list=el('div'),staff=el('div');
+  const pick=(name,items)=>el('select',{'aria-label':name},items.map(([value,label])=>el('option',{value},label)));
+  const region=pick('管理区域',[['','全部授权区域'],...regions.map(v=>[v,v])]);
+  const status=pick('系统状态',[['','全部状态'],['filed','已立案'],['investigating','调查中'],['closed','已结案']]);
+  const mode=pick('查询方式',[['','关键词'],['number','精确案号']]);
+  const search=el('input',{type:'search',maxLength:80,placeholder:'案号、类型、地址、辖区','aria-label':'搜索案件'});
+  state.duty=await api('/api/duty');
+  const actions=[manager?region:null,status,mode,search,button('查询',()=>load(1))];
+  if(manager)actions.push(button('调整区域负责人',adjustDuty));
+  if(can('case.write'))actions.push(button('新增案件',createCase,'primary small'));
+  body.append(summary([['可见案件',fmt(counts.total),regions.join(' + ')||'本人授权范围'],['调查中',fmt(counts.active),'系统办理状态'],['已结案',fmt(counts.closed),'系统办理状态'],['覆盖报告辖区',fmt(counts.areas),'有案件的辖区']]),panel('案件列表','按案发时间倒序排列，每页 50 条。点击案号查看详情。',list),staff);
+  const filters=el('div',{class:'toolbar category-filters'},actions);
+  list.before(filters);
+  $('#content').replaceChildren(body);
+  let seq=0;
+  async function load(page){
+    const n=++seq;
+    list.replaceChildren(el('div',{class:'loading'},'正在查询授权区域…'));staff.replaceChildren();
+    try{
+      const q=search.value.trim();
+      const params=new URLSearchParams({q,mode:mode.value,status:status.value,region:region.value,page});
+      const rows=await api('/api/cases?'+params);
+      if(n!==seq)return;
+      const visible=rows.slice(0,50);
+      state.cases=visible;
+      const prev=button('上一页',()=>load(page-1)),next=button('下一页',()=>load(page+1));
+      prev.disabled=page===1;next.disabled=rows.length<=50;
+      const number=el('input',{type:'number',min:1,max:Math.max(1,Math.ceil(Number(counts.total)/50)),value:page,'aria-label':'跳转页码',style:'width:88px'});
+      const jump=button('跳转',()=>{if(number.reportValidity()&&number.value)load(Number(number.value));});
+      const unfiltered=!q&&!status.value&&!region.value;
+      const pager=el('div',{class:'toolbar'},prev,el('span',{},'第 '+fmt(page)+' 页'+(unfiltered?' / 共 '+fmt(Math.max(1,Math.ceil(Number(counts.total)/50)))+' 页':'')),next,number,jump);
+      const grid=table([
+        ['案件编号',r=>button(r.case_no,()=>caseDetails(r),'record-link')],['类型','case_type','wrap'],['报告辖区','district_name','wrap'],['区域负责人',r=>dutyName(r)],['案发时间','case_time'],['来源状态',sourceStatus],['系统状态',r=>badge(r.case_status)],['操作',r=>[
+          button('详情',()=>caseDetails(r),'quiet small'),
+          can('case.write')&&r.case_status!=='closed'?button('修改',()=>editCase(r),'quiet small'):null,
+
+          manager&&!r.source_case_no&&r.case_status==='filed'?button('删除',()=>deleteCase(r),'quiet small'):null
+        ]]],visible,'当前条件或页码没有匹配案件。');
+      list.replaceChildren(pager,grid);
+      if(manager&&visible.length){
+        const group=new Map();
+        for(const r of visible){const name=dutyName(r);group.set(name,(group.get(name)||0)+1);}
+        staff.replaceChildren(panel('本页区域分布','仅统计本页记录。',table([['区域负责人','name'],['案件数','total']],[...group].map(([name,total])=>({name,total})))));
+      }
+    }catch(e){if(n===seq)list.replaceChildren(el('div',{class:'empty'},e.message));}
+  }
+  for(const control of [region,status])control.onchange=()=>load(1);
+  search.onkeydown=e=>{if(e.key==='Enter')load(1);};
+  search.onsearch=()=>{if(!search.value)load(1);};
+  mode.onchange=()=>{search.placeholder=mode.value?'完整案号，可省略来源前缀':'案号、类型、地址、辖区';};
+  await load(1);
+}
+function recordLink(row){
+  return button(row.source_case_no,()=>showSourceRecord(row),'record-link');
+}
+function recordTable(columns,rows,empty){
+  const view=table(columns,rows,empty);
+  view.querySelectorAll('tbody tr').forEach((tr,i)=>{
+    tr.classList.add('source-record');
+    tr.addEventListener('click',event=>{
+      if(!event.target.closest('button')&&!window.getSelection().toString())showSourceRecord(rows[i]);
+    });
+  });
+  return view;
+}
+function sourceRecordBody(r){
+  const fields=[
+    ['数据来源',r.source_code],['来源案件号',r.source_case_no],
+    ['发生时间',r.case_time||r.event_at],['报案日期',r.reported_time?.slice(0,10)],
+    ['报告辖区',r.source_area],['案发地址',r.address],
+    ['犯罪性质',r.nature],['统一大类',[r.category_code,r.category_name].filter(Boolean).join(' ')],
+    ['来源犯罪代码',r.source_crime_code],['来源分类',({'1':'Part I','2':'Part II'})[r.part_category]],
+    ['来源状态',r.source_status_cn],['原始状态代码',r.source_status_code],
+    ['原始状态描述',r.source_status_desc]
+  ];
+  if(r.source_category)fields.push(['来源犯罪大类',r.source_category]);
+  return el('section',{class:'record-detail'},
+    el('div',{class:'record-description'},el('small',{},'原始犯罪描述'),el('p',{},r.source_crime_desc||r.case_type||'未提供')),
+    el('dl',{},fields.map(([title,value])=>el('div',{},el('dt',{},title),el('dd',{},value||'未提供')))),
+    el('p',{class:'note'},'犯罪性质和统一大类采用项目分类。来源状态来自公开数据，不能据此判断是否结案。'));
+}
+function showSourceRecord(r){
+  openModal('原始犯罪记录 · '+r.source_case_no,sourceRecordBody(r));
+  $('#modal').addEventListener('close',()=>{if(!$('#modal').open)$('#modal-body').replaceChildren();},{once:true});
+  $('#modal').scrollTop=0;
+  $('#modal-body').scrollTop=0;
+}
+async function renderSourceCases(){
+  pageHead('多源案件查询','查询 LAPD、LASD 来源层映射到统一案件表的记录。','数据融合');
+  const rows=await api('/api/source-cases');
+  const source=el('select',{},[['','全部来源'],['LAPD','LAPD'],['LASD','LASD']].map(([v,t])=>el('option',{value:v},t)));
+  const year=el('select',{},[['','全部年份'],['2020','2020'],['2021','2021'],['2022','2022'],['2023','2023'],['2024','2024']].map(([v,t])=>el('option',{value:v},t)));
+  const search=el('input',{type:'search',placeholder:'案件号、状态、类型、区域或地址'});const list=el('div');
+  const draw=()=>{const q=search.value.trim().toLowerCase();const shown=rows.filter(r=>(!source.value||r.source_code===source.value)&&(!year.value||String(r.case_time||'').slice(0,4)===year.value)&&[r.source_case_no,r.source_status_cn,r.source_status_code,r.source_status_desc,r.nature,r.category_name,r.source_crime_code,r.case_type,r.source_area,r.address].some(v=>String(v||'').toLowerCase().includes(q)));list.replaceChildren(recordTable([['来源','source_code'],['来源案件号',recordLink],['来源状态',sourceStatus],['性质','nature'],['大类','category_name'],['代码','source_crime_code'],['完整描述','case_type','wrap'],['发生时间','case_time'],['来源区域','source_area'],['地址','address'],['报案时间','reported_time']],shown,'暂无匹配的来源案件。'));};
+  [source,year,search].forEach(x=>x.addEventListener(x.tagName==='INPUT'?'input':'change',draw));
+  const stats=await api('/api/statistics');
+  $('#content').replaceChildren(sourceCards(stats),panel('来源案件列表','上方统计覆盖全部案件。下方筛选仅作用于最近500条记录。',list,[source,year,search]));draw();
+}
+const fmt=n=>Number(n).toLocaleString('zh-CN');
+function sumCases(rows,code){
+  return rows.reduce((n,r)=>n+(!code||r.source_code===code?Number(r.total_cases):0),0);
+}
+function sourceCards(rows,areas){
+  const cards=[['案件总数',fmt(sumCases(rows)),'全部月份与来源'],['LAPD',fmt(sumCases(rows,'LAPD')),'洛杉矶市警察局'],['LASD',fmt(sumCases(rows,'LASD')),'洛杉矶县警长局']];
+  if(areas!==undefined)cards.push(['覆盖辖区',fmt(areas),'按来源和辖区名称汇总']);
+  return summary(cards);
+}
+function sourceStatus(r){
+  if(!r.source_status_cn)return '无来源记录';
+  return r.source_status_cn+(r.source_status_code?' ('+r.source_status_code+')':'');
+}
+function statusPanel(data){
+  const year=el('select',{'aria-label':'状态统计年份'},el('option',{value:''},'全部年份'),
+    [...new Set(data.map(r=>r.case_year))].sort().reverse().map(y=>el('option',{value:y},y+' 年')));
+  const body=el('div');
+  function draw(){
+    const groups=new Map();
+    for(const r of data){
+      if(year.value&&r.case_year!==year.value)continue;
+      const k=r.source_code+'-'+r.source_status_cn;
+      if(!groups.has(k))groups.set(k,{...r,n:0});
+      groups.get(k).n+=Number(r.total_cases);
+    }
+    const rows=[...groups.values()].sort((a,b)=>a.source_code.localeCompare(b.source_code)||b.n-a.n);
+    body.replaceChildren(table([['来源','source_code'],['来源状态','source_status_cn'],['原始描述',r=>r.source_status_desc||'—'],['案件数',r=>fmt(r.n)]],rows));
+  }
+  year.onchange=draw;draw();
+  return panel('来源案件状态','按案件发生年份汇总。逮捕或其他处理不等于结案。LASD 未提供状态，系统结案数只统计在本站完成结案的案件。',body,[year]);
+}
+async function renderStatistics(){
+  pageHead('公共安全统计','按案件发生时间汇总全库记录。结案数仅反映系统内办理状态，不能用于推算真实破案率。','公开信息');
+  const rows=await api('/api/statistics');
+  const reports=await api('/api/statistics/districts');
+  const grouped=new Map();
+  for(const r of reports){
+    const [agency,...parts]=r.district_name.split(' / ');
+    const lapd=agency==='Los Angeles Police Department';
+    const lasd=agency==='Los Angeles County Sheriff Department';
+    const name=lapd?parts.slice(0,-1).join(' / '):lasd?parts.slice(1).join(' / '):r.district_name;
+    const label=(lapd?'LAPD / ':lasd?'LASD / ':'')+(name.trim()||'未注明');
+    grouped.set(label,(grouped.get(label)||0)+Number(r.total_cases));
+  }
+  const districts=Array.from(grouped,([district_name,total_cases])=>({district_name,total_cases}))
+    .sort((a,b)=>b.total_cases-a.total_cases||a.district_name.localeCompare(b.district_name));
+  const statusRows=await api('/api/statistics/status');
+  const months=[...new Set(rows.map(r=>r.case_month))];
+  const years=[...new Set(months.map(m=>m.slice(0,4)))];
+  const annual=years.map(y=>{
+    const part=rows.filter(r=>r.case_month.startsWith(y));
+    const byMonth=new Map();
+    for(const r of part)byMonth.set(r.case_month,(byMonth.get(r.case_month)||0)+Number(r.total_cases));
+    const peak=Math.max(...byMonth.values());
+    const peakMonths=[...byMonth].filter(([,n])=>n===peak).map(([m])=>Number(m.slice(5))+'月').sort((a,b)=>parseInt(a)-parseInt(b));
+    return {year:y,lapd:fmt(sumCases(part,'LAPD')),lasd:fmt(sumCases(part,'LASD')),total:fmt(sumCases(part)),peakMonth:peakMonths.join('、'),peakCount:fmt(peak)};
+  });
+  const distribution=el('div'),search=el('input',{type:'search',placeholder:'搜索全部辖区'});
+  let limit=10;
+  function showAreas(){
+    const matches=districts.filter(r=>r.district_name.toLowerCase().includes(search.value.trim().toLowerCase()));
+    distribution.replaceChildren(...matches.slice(0,limit).map(r=>el('div',{class:'grouped-stat'},el('span',{},r.district_name),el('meter',{min:0,max:Number(matches[0].total_cases),value:Number(r.total_cases),'aria-label':r.district_name}),el('strong',{},fmt(r.total_cases)))));
+    if(!matches.length)distribution.append('无匹配辖区');
+    if(matches.length>limit)distribution.append(button('再显示20个辖区',()=>{limit+=20;showAreas();}));
+  }
+  search.oninput=()=>{limit=10;showAreas();};showAreas();
+  const picker=(label,opts)=>el('select',{'aria-label':label,title:label},opts.map(([value,name])=>el('option',{value},name)));
+  const year=picker('明细年份',years.map(y=>[y,y+' 年']));
+  const month=picker('选择月份',[]);
+  const source=picker('明细来源',[['','全部来源'],['LAPD','LAPD'],['LASD','LASD']]);
+  const category=picker('明细犯罪大类',[]),area=picker('明细辖区',[]);
+  const order=picker('明细排序',[['desc','案件数从高到低'],['asc','案件数从低到高']]);
+  const details=el('div',{id:'monthly-details'});
+  let serial=0,groups=[];
+  function refill(ctrl,items){
+    const prev=ctrl.value;
+    ctrl.replaceChildren(...items.map(([value,name])=>el('option',{value},name)));
+    if(items.some(([value])=>value===prev))ctrl.value=prev;
+  }
+  function setMonths(){
+    refill(month,months.filter(m=>m.startsWith(year.value+'-')).map(m=>[m,m.slice(5)+' 月']));
+  }
+  function setAreas(){
+    const names=[...new Set(groups.filter(r=>!source.value||r.source_code===source.value).map(r=>r.source_code+' / '+r.area_name))].sort();
+    refill(area,[['','全部辖区'],...names.map(v=>[v,v])]);
+  }
+  function drawPage(page=1){
+    const shown=groups.filter(r=>(!source.value||source.value===r.source_code)&&(!category.value||category.value===r.category_code)&&(!area.value||area.value===r.source_code+' / '+r.area_name));
+    shown.sort((a,b)=>(order.value==='asc'?1:-1)*(a.total_cases-b.total_cases)||a.source_code.localeCompare(b.source_code)||a.area_name.localeCompare(b.area_name)||a.case_type.localeCompare(b.case_type));
+    const pages=Math.max(1,Math.ceil(shown.length/50));
+    const prev=button('上一页',()=>drawPage(page-1)),next=button('下一页',()=>drawPage(page+1));
+    prev.disabled=page<=1;next.disabled=page>=pages;
+    const jump=el('input',{type:'number',min:1,max:pages,required:true,value:page,'aria-label':'明细页码'});
+    const go=()=>{if(jump.reportValidity())drawPage(Number(jump.value));};
+    jump.onkeydown=e=>{if(e.key==='Enter')go();};
+    const summary=el('p',{class:'note'},month.value+' · 匹配 '+fmt(sumCases(shown))+' 件 · '+fmt(shown.length)+' 组 · LAPD '+fmt(sumCases(shown,'LAPD'))+' 件 · LASD '+fmt(sumCases(shown,'LASD'))+' 件');
+    details.replaceChildren(summary,el('div',{class:'toolbar'},prev,'第 '+page+' / '+pages+' 页',next,jump,button('跳转',go)),
+      table([['来源','source_code'],['辖区','area_name','wrap'],['犯罪大类','category_name'],['完整类型描述','case_type','wrap'],['案件数量',r=>fmt(r.total_cases)],['系统已结案','closed_cases']],shown.slice((page-1)*50,page*50),'当前筛选条件下暂无案件，请更换条件。'));
+  }
+  async function loadDetails(){
+    const id=++serial;
+    details.replaceChildren(el('p',{class:'note'},'读取中…'));
+    for(const ctrl of [area,category,source,order])ctrl.disabled=true;
+    try{
+      const result=await api('/api/statistics/month-groups?month='+encodeURIComponent(month.value));
+      if(id!==serial)return;
+      groups=result;
+      const cats=new Map(groups.map(r=>[r.category_code,r.category_code+' · '+r.category_name]));
+      refill(category,[['','全部犯罪大类'],...[...cats].sort()]);
+      setAreas();drawPage();
+    }catch(e){if(id===serial)details.replaceChildren(el('p',{class:'note'},e.message),button('重试',loadDetails));}
+    finally{if(id===serial)for(const ctrl of [area,category,source,order])ctrl.disabled=false;}
+  }
+  setMonths();
+  year.onchange=()=>{setMonths();loadDetails();};
+  month.onchange=loadDetails;
+  source.onchange=()=>{setAreas();drawPage();};
+  for(const ctrl of [area,category,order])ctrl.onchange=()=>drawPage();
+  const reset=button('重置',()=>{year.value=years[0];setMonths();month.value=months[0];source.value=category.value=area.value='';order.value='desc';return loadDetails();});
+  $('#content').replaceChildren(sourceCards(rows,districts.length),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
+  await loadDetails();
+}
+async function renderReports(){
+  pageHead('分析报告','生成当前身份授权范围内的案件汇总，报告与请求完成状态在同一事务提交。','统计分析');
+  const rows=await api('/api/reports');const create=el('form',{class:'panel-form'},el('div',{class:'form-grid'},field('起始日期（包含）','start_time','date','2026-09-01',{required:true}),field('结束日期（不包含）','end_time','date','2026-12-01',{required:true}),field('案件类型（留空统计全部）','case_type','text','',{maxLength:30})));const err=el('p',{class:'form-error',role:'alert'});const submit=el('button',{class:'primary',type:'submit'},'生成统计报告');create.append(err,el('div',{class:'form-actions'},submit));create.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;err.textContent='';try{await api('/api/reports/create',Object.fromEntries(new FormData(create)));message('报告已生成，完成状态已同步提交');await loadPage();}catch(error){err.textContent=error.message+'；如已有待处理请求，可在下方重试。';}finally{submit.disabled=false;}});
+  const reports=el('div',{class:'report-list'},rows.map(r=>{let data;try{data=JSON.parse(r.content||'null');}catch{}return el('article',{class:'report'},el('div',{class:'toolbar'},el('h3',{},r.report_title||'分析请求 #'+r.request_id),badge(r.request_status)),el('p',{class:'note'},r.start_time+' 至 '+r.end_time+'，结束时间不包含'+(r.case_type?'，类型：'+r.case_type:'')),data?summary([['案件总数',data.total_cases],['已结案件',data.closed_cases],['未结案件',data.open_cases],['结案比例',(Number(data.closed_rate)*100).toFixed(1)+'%']]):null,!r.report_title&&['pending','failed'].includes(r.request_status)?button('重试生成',async()=>{await api('/api/reports/generate',{request_id:r.request_id});message('生成成功');await loadPage();},'secondary small'):null,data?el('details',{},el('summary',{},'查看报告原始数据'),el('pre',{},JSON.stringify(data,null,2))):null);}));
+  $('#content').replaceChildren(panel('新建统计报告','按当前负责区域统计，管理员可汇总两个区域。',create),el('h3',{},'历史报告'),el('p',{class:'note'},'报告生成后保留，用于展示请求、事务与统计结果。'),rows.length?reports:el('div',{class:'empty'},'暂无报告，可使用上方日期范围生成演示报告。'));
+}
+async function renderAccounts(){
+  pageHead('账号与角色','管理业务账号的启停状态和角色配置。权限变化由数据库实时校验。','技术维护');
+  const rows=await api('/api/accounts');const body=table([['账号','user_name'],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
+  $('#content').replaceChildren(summary([['业务账号',rows.length,'包含维护身份'],['正常账号',rows.filter(r=>r.account_status==='active').length,'可以访问获授权功能'],['已停用',rows.filter(r=>r.account_status==='disable').length,'无法使用业务功能']]),panel('账号列表','停用和角色调整会实际保存，并自动写入操作审计。',body));
+}
+function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+r.user_name+'。'+(next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
+function changeRole(r){openModal('设置角色 · '+r.user_name,formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
+async function renderAudit(){
+  pageHead('操作审计','查询最近100条已提交的数据变更。记录由数据库触发器自动生成。','技术维护');
+  const rows=await api('/api/audit');const filter=el('input',{type:'search',placeholder:'搜索账号、对象或操作类型','aria-label':'搜索日志'});const list=el('div');const draw=()=>{const q=filter.value.trim().toLowerCase();list.replaceChildren(table([['时间','operated_at'],['操作账号','user_name'],['操作类型',r=>badge(r.operation_type)],['数据表','target_table'],['对象编号','target_id'],['摘要',r=>{try{const d=JSON.parse(r.operation_desc);return d.old_status?d.old_status+' → '+d.new_status:d.session_user||r.operation_desc;}catch{return r.operation_desc;}},'wrap']],rows.filter(r=>[r.user_name,r.target_table,r.operation_type].some(x=>(x||'').toLowerCase().includes(q)))));};filter.addEventListener('input',draw);draw();$('#content').replaceChildren(summary([['本次读取',rows.length,'最近100条'],['记录来源','数据库触发器','记录随业务事务提交'],['维护方式','只读','普通SQL拒绝修改或删除']]),panel('审计记录','事务回滚时，对应审计记录也一并回滚。',list,[filter]));
+}
+
+$('#username').addEventListener('change',()=>{$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();$('#login-error').textContent='';$('#login-button').disabled=true;try{const data=await api('/api/login',Object.fromEntries(new FormData(e.currentTarget)));$('#password').value='';sessionStorage.setItem('staff','yes');state.page='';showApp(data);await loadPage();}catch(error){$('#login-error').textContent=error.message;}finally{$('#login-button').disabled=false;}});
+$('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('staff');location.replace('/');}catch(e){message(e.message);}});
+$('#refresh').addEventListener('click',loadPage);$('#close-modal').addEventListener('click',()=>$('#modal').close());
+showLogin();
+$('#go-home').onclick=home;$('#home-link').onclick=home;
+$('#sign-in').onclick=loginDialog;$('#dismiss').onclick=()=>$('#login-page').close();
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>enter(b.dataset.page));
+if(sessionStorage.getItem('staff'))api('/api/profile').then(data=>{
+  if(!state.page){showApp(data);home();}
+}).catch(()=>sessionStorage.removeItem('staff'));
+async function createCase(){
+  const districts=await api('/api/district-options');
+  const items=districts.map(x=>[x.district_id,x.district_name]);
+  const req={required:true};
+  openModal('新增案件',formShell([
+    field('案件编号','case_no','text','',{...req,maxLength:30}),
+    field('案件类型','case_type','text','',{...req,maxLength:30}),
+    field('案发时间','case_time','datetime-local',localNow(),req),
+    field('立案时间','file_time','datetime-local',localNow(),req),
+    field('报告辖区','district_id','select','',{...req,items:[['','请选择辖区'],...items]}),
+
+    field('案发地址','address','text','',{...req,maxLength:200,full:true}),
+    field('案件说明','case_desc','textarea','',{full:true})
+  ],'保存案件',data=>api('/api/cases/create',data)));
+}
+async function caseDetails(row){
+  const id=encodeURIComponent(row.case_id);
+  const [r]=await api('/api/case-detail?case_id='+id);
+  const people=await api('/api/people?case_id='+id);
+  if(!state.user||state.page!=='cases')return;
+  const fields=[['系统状态',statusNames[r.case_status]],['区域负责人',dutyName(r)],['辖区',r.district_name],['案件类型',r.case_type],['案发时间',r.case_time],['立案时间',r.file_time],['结案时间',r.close_time],['案发地址',r.address],['案件说明',r.case_desc]];
+  openModal('案件详情 · '+r.case_no,el('section',{class:'record-detail'},
+    el('h3',{},'办理信息'),
+    el('dl',{},fields.map(([k,v])=>el('div',{},el('dt',{},k),el('dd',{},v||'—')))),
+    el('h3',{},'原始犯罪记录'),
+    r.source_case_no?sourceRecordBody({...r,case_time:r.event_time,address:r.source_address}):el('p',{class:'note'},'该案件未关联原始犯罪记录。'),
+    el('h3',{},'关联人员'),
+    table([['姓名','person_name'],['涉案角色','involvement_role'],['联系电话','phone']],people,'暂无关联人员')));
+  $('#modal').scrollTop=0;
+  $('#modal-body').scrollTop=0;
+  $('#modal').addEventListener('close',()=>{if(!$('#modal').open)$('#modal-body').replaceChildren();},{once:true});
+}
+function editCase(r){
+  openModal('修改案件 · '+r.case_no,formShell([
+    field('案件状态','case_status','select',r.case_status,{items:['filed','investigating','closed'].map(k=>[k,statusNames[k]])}),
+    field('结案时间','close_time','datetime-local',localDate(r.close_time)),
+    field('案件说明','case_desc','textarea',r.case_desc||'',{full:true}),
+    el('p',{class:'note'},'结案后不可修改。')
+  ],'保存修改',data=>{
+    if(data.case_status==='closed'&&!data.close_time)throw Error('请填写结案时间');
+    if(data.case_status!=='closed')data.close_time='';
+    return api('/api/cases/update',{...data,case_id:r.case_id});
+  }));
+}
+function dutyName(r){return state.duty.find(d=>d.region_code===r.region_code)?.police_name||r.police_name||'未配置';}
+async function adjustDuty(){
+  const rows=await api('/api/duty');
+  const x=rows.find(d=>d.region_code==='LAPD'),y=rows.find(d=>d.region_code==='LASD');
+  if(!x||!y)throw Error('区域负责人配置不完整');
+  openModal('调整区域负责人',formShell([
+    field('区域分工','lapd_user_id','select',x.user_id,{items:[[x.user_id,x.police_name+' · LAPD / '+y.police_name+' · LASD'],[y.user_id,y.police_name+' · LAPD / '+x.police_name+' · LASD']]}),
+    el('p',{class:'note'},'调整后两人的区域查看和办理权限同时切换。案件原始记录保持不变。')
+  ],'保存分工',data=>api('/api/duty',data)));
+}
+function deleteCase(r){
+  openModal('删除案件',formShell([el('p',{},'确认删除案件 '+r.case_no+' 及其人员关联？此操作无法撤销。')],'确认删除',()=>api('/api/cases/delete',{case_id:r.case_id})));
+}
+
+async function renderCategories(){
+  pageHead('犯罪分类','按来源主描述统计，每条来源案件计一次。分类为项目分析口径，C18 表示原文不足以判定。','犯罪性质 / 犯罪大类 / 具体描述');
+  const all=await api('/api/categories');
+  const make=(label)=>el('select',{'aria-label':label});
+  const source=make('来源'),year=make('发生年份'),nature=make('犯罪性质'),category=make('犯罪大类');
+  function options(ctrl,label,items){
+    const last=ctrl.value;
+    ctrl.replaceChildren(el('option',{value:''},label),...items.map(([v,t])=>el('option',{value:v},t)));
+    if(items.some(([v])=>v===last))ctrl.value=last;
+  }
+  const values=k=>[...new Set(all.map(r=>r[k]))].sort().map(v=>[v,v]);
+  options(source,'全部来源',values('source_code'));
+  options(year,'全部年份',values('case_year').reverse());
+  options(nature,'全部性质',values('nature'));
+  function populate(){
+    const m=new Map(all.filter(r=>!nature.value||r.nature===nature.value).map(r=>[r.category_code,r.category_code+' · '+r.category_name]));
+    options(category,'全部大类',[...m]);
+  }
+  populate();
+  const filter=el('input',{type:'search',placeholder:'搜索原始代码或英文描述','aria-label':'搜索描述'});
+  const cards=el('div'),bars=el('div',{class:'category-bars'}),details=el('div'),events=el('div');
+  let token=0;
+  async function inspect(row,page){
+    const request=++token;
+    const rows=await api('/api/category-events?'+new URLSearchParams({mapping:row.mapping_id,year:year.value,page}));
+    if(request!==token)return;
+    const prev=button('上一页',()=>inspect(row,page-1)),next=button('下一页',()=>inspect(row,page+1));
+    prev.disabled=page===1;next.disabled=rows.length<=50;
+    events.replaceChildren(panel(row.source_code+' · '+row.source_crime_code+' · '+row.source_crime_desc,row.nature+' / '+row.category_name+' · 共 '+fmt(row.n)+' 条',recordTable([['案件号',recordLink],['来源状态',sourceStatus],['发生时间','event_at'],['报告辖区','source_area'],['地址','address','wrap'],['Part','part_category']],rows.slice(0,50)),[prev,el('span',{},'第 '+page+' 页'),next,button('关闭',()=>{token++;events.replaceChildren();})]));
+    events.scrollIntoView({block:'start'});
+  }
+  function draw(){
+    token++;events.replaceChildren();
+    const q=filter.value.trim().toLowerCase(),groups=new Map(),labels=new Map();
+    const rows=all.filter(r=>(!source.value||r.source_code===source.value)&&(!year.value||r.case_year===year.value)&&(!nature.value||r.nature===nature.value)&&(!category.value||r.category_code===category.value)&&(!q||[r.source_crime_code,r.source_crime_desc,r.source_category].some(v=>v&&v.toLowerCase().includes(q))));
+    for(const r of rows){
+      for(const [map,key] of [[groups,r.category_code],[labels,r.mapping_id]]){
+        if(!map.has(key))map.set(key,{...r,n:0});
+        map.get(key).n+=Number(r.total_cases);
+      }
+    }
+    const total=sumCases(rows),sorted=[...groups.values()].sort((a,b)=>b.n-a.n);
+    cards.replaceChildren(summary([['匹配案件',fmt(total),'按发生年份'],['犯罪大类',groups.size,'含匹配的待分类项'],['具体描述',labels.size,'按来源和代码区分'],['待复核',fmt(groups.get('C18')?.n||0),'已计入匹配案件']]));
+    bars.replaceChildren(...sorted.map(r=>el('button',{type:'button',class:'category-row',onclick:()=>{category.value=category.value?'':r.category_code;draw();}},
+      el('span',{},r.category_code+' '+r.category_name),el('meter',{min:0,max:sorted[0].n,value:r.n,'aria-label':r.category_name}),el('strong',{},fmt(r.n)),el('span',{},(100*r.n/total).toFixed(2)+'%'))));
+    if(!total)bars.append('没有匹配的记录，请调整筛选条件。');
+    const list=[...labels.values()].sort((a,b)=>b.n-a.n);
+    function show(page){
+      const cols=[['性质','nature'],['大类','category_name'],['来源','source_code'],['代码','source_crime_code'],['完整描述',r=>can('source.read')?button(r.source_crime_desc,()=>inspect(r,1),'record-link'):r.source_crime_desc,'wrap'],['案件数',r=>fmt(r.n)]];
+      if(can('source.read'))cols.push(['明细',r=>button('查看案件',()=>inspect(r,1))]);
+      const prev=button('上一页',()=>show(page-1)),next=button('下一页',()=>show(page+1));
+      prev.disabled=page===1;next.disabled=page*20>=list.length;
+      details.replaceChildren(panel('具体犯罪描述','保留原始英文描述及代码。',table(cols,list.slice((page-1)*20,page*20)),[prev,el('span',{},page+' / '+Math.max(1,Math.ceil(list.length/20))),next]));
+    }
+    show(1);
+  }
+  const reset=button('重置',()=>{for(const e of [source,year,nature,category,filter])e.value='';populate();draw();});
+  for(const e of [year,source,category])e.onchange=draw;
+  nature.onchange=()=>{category.value='';populate();draw();};
+  filter.oninput=draw;
+  $('#content').replaceChildren(el('div',{class:'toolbar category-filters'},source,year,nature,category,filter,reset),cards,panel('大类分布','点击大类查看详细描述，再次点击返回。占比以当前匹配案件为基数。',bars),events,details);
+  draw();
+}
+
+

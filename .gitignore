@@ -1,0 +1,30 @@
+# Local credentials and machine-specific runtime state
+database_accounts.json
+**/database_accounts.json
+*.log
+*.pid
+
+# Dataset and database dumps (keep LAPD/LASD out of the repository too)
+data/
+*.csv
+*.tsv
+*.sql.bak
+before_la_20261214.sql
+crime_before_closed_guard.sql
+crime_before_complete.sql
+crime_keys.tsv
+event_keys.tsv
+lapd_hours.sql
+
+# Generated reports, databases, and local build outputs
+output/
+.green-report/
+.ppt-build/
+.report-build/
+.report-final/
+.report-update/
+__pycache__/
+*.py[cod]
+crime_demo/bin/
+crime_demo/build/
+crime_demo/test-results.json
