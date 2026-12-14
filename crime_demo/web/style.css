@@ -85,3 +85,8 @@
 .la-map a{position:absolute;right:0;bottom:0;background:#fff;color:#254368;font-size:12px;padding:3px 6px}
 .grid-info{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 16px;padding:10px 12px;color:#415671;font-size:14px;text-align:center}
 .grid-info b{font-size:20px}
+.la-map.streets img{filter:none}
+.map-modes{display:inline-flex;padding:3px;border-radius:9px;background:#edf2fb;white-space:nowrap}
+.map-modes button{background:transparent;border:0;color:#395373}
+.map-modes button[aria-pressed=true]{background:#245bec;color:white}
+.grid-info[hidden]{display:none}

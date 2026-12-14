@@ -217,7 +217,23 @@ function heatPanel(){
   const info=el('div',{class:'grid-info'}),legend=el('div',{class:'grid-info'});
   const map=el('div',{class:'la-map'},tiles,canvas,el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener'},'© OpenStreetMap contributors'));
   const colors=['#359ad4','#10b9aa','#f4d643','#fb8a32','#d82b45'];
-  let z=10,cx,cy,drag,boxes=[];
+  let z=10,cx,cy,drag,boxes=[],heat=true;
+  const heatLabel=canvas.getAttribute('aria-label');
+  const heatButton=button('热力图',()=>switchMap(true));
+  const streetButton=button('普通地图',()=>switchMap(false));
+  const modes=el('div',{class:'map-modes',role:'group','aria-label':'地图模式'},heatButton,streetButton);
+  function switchMap(enabled){
+    heat=enabled;
+    heatButton.setAttribute('aria-pressed',String(heat));
+    streetButton.setAttribute('aria-pressed',String(!heat));
+    map.classList.toggle('streets',!heat);
+    canvas.setAttribute('aria-label',heat?heatLabel:'洛杉矶街道地图，拖动平移');
+    year.hidden=source.hidden=legend.hidden=!heat;
+    view.querySelector('h3').textContent=heat?'洛杉矶案件热力图':'洛杉矶街道地图';
+    view.querySelector('.panel-head p').hidden=!heat;
+    if(!heat)info.textContent='拖动查看街道，切回热力图可对照当前位置的案件分布。';
+    draw();
+  }
   const x=lon=>(lon+180)/360*256*2**z;
   const y=lat=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*256*2**z;
   function reset(){z=map.clientWidth<550?9:10;cx=x(-118.27);cy=y(34.06);draw();}
@@ -245,6 +261,7 @@ function heatPanel(){
     for(const img of [...tiles.children])if(!keep.has(img))img.remove();
     const ratio=window.devicePixelRatio||1;
     canvas.width=w*ratio;canvas.height=h*ratio;
+    if(!heat){boxes=[];return;}
     const ctx=canvas.getContext('2d');
     ctx.scale(ratio,ratio);
     const cells=new Map();
@@ -290,6 +307,7 @@ function heatPanel(){
     const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
     canvas.onpointercancel();
     if(Math.hypot(dx,dy)>4){cx-=dx;cy-=dy;draw();return;}
+    if(!heat)return;
     const rect=canvas.getBoundingClientRect(),u=e.clientX-rect.left,v=e.clientY-rect.top;
     const hit=boxes.find(a=>u>=a.l&&u<a.r&&v>=a.t&&v<a.b);
     draw();
@@ -299,7 +317,9 @@ function heatPanel(){
   year.onchange=source.onchange=draw;
   const observer=new ResizeObserver(()=>{if(!map.isConnected)observer.disconnect();else if(cx===undefined)reset();else draw();});
   observer.observe(map);
-  return panel('洛杉矶案件热力图','2020–2024 年原始数据快照 · 按案号去重，每格约 1.8 × 2.2 公里。颜色按筛选结果分级，空白区域可能缺少数据。',el('div',{},map,legend,info),[year,source,button('放大',()=>zoom(1)),button('缩小',()=>zoom(-1)),button('复位',reset)]);
+  const view=panel('洛杉矶案件热力图','2020–2024 年原始数据快照 · 按案号去重，每格约 1.8 × 2.2 公里。颜色按筛选结果分级，空白区域可能缺少数据。',el('div',{},map,legend,info),[modes,year,source,button('放大',()=>zoom(1)),button('缩小',()=>zoom(-1)),button('复位',reset)]);
+  switchMap(true);
+  return view;
 }
 
 async function renderStatistics(){

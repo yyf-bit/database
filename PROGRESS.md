@@ -64,3 +64,6 @@
 分区登录提交 a4cc337。下一步可交替打开三个入口，核对账号数量依次为 3、1、4。
 2026-12-15 热力图。已查 import_all_data.sql 未保存经纬度。计划按原始 CSV 案号去重生成年度来源网格，接入公共统计并同步 bin/web。验收关注覆盖数、筛选和坐标隐私。
 build_heatmap.py 已生成 index.html 静态网格。LAPD 1002654/1004894，LASD 693960/736783。crime_demo/web/app.js 和 style.css 已接入统计页并同步 bin/web。原始文件变更后重跑 python build_heatmap.py 并同步 index.html。未做浏览器测试。
+热力图提交 ddf47fc。待浏览器确认在线底图加载、年份及来源切换和网格交互。
+2026-12-15 地图切换。已定位 heatPanel 独立底图和画布，计划复用视口，仅切换网格、图例与筛选控件，保留缩放和筛选值。
+已修改 crime_demo/web/app.js 和 style.css，同步 bin/web。默认热力图，普通地图恢复底图原色并关闭网格点击。未运行浏览器测试。
