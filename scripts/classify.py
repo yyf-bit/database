@@ -11,7 +11,7 @@ assert len(codes)==140
 las=['CRIMINAL HOMICIDE','FORCIBLE RAPE|SEX OFFENSES FELONIES|SEX OFFENSES MISDEMEANORS','ROBBERY','AGGRAVATED ASSAULT','NON-AGGRAVATED ASSAULTS','BURGLARY','LARCENY THEFT','GRAND THEFT AUTO','FORGERY|FRAUD AND NSF CHECKS','VANDALISM','ARSON','NARCOTICS','WEAPON LAWS','OFFENSES AGAINST FAMILY','DRUNK DRIVING VEHICLE / BOAT|VEHICLE / BOATING LAWS','DISORDERLY CONDUCT|GAMBLING|VAGRANCY|LIQUOR LAWS|DRUNK / ALCOHOL / DRUGS','RECEIVING STOLEN PROPERTY|WARRANTS|MISDEMEANORS MISCELLANEOUS|FELONIES MISCELLANEOUS|FEDERAL OFFENSES WITH MONEY|FEDERAL OFFENSES W/O MONEY']
 groups={k:i for i,s in enumerate(las,1) for k in s.split('|')}
 overrides={k:i for i,s in {1:'338 395',7:'314',9:'302 312 315 330 432 436',13:'333 334',14:'321 327 396',16:'391 392 398 511',18:'308 316 339 399 529 520 521 522 523 331 512'}.items() for k in s.split()}
-data=json.loads(Path('crime_labels.json').read_text(encoding='utf8'))
+data=json.loads(Path('database/reference/crime_labels.json').read_text(encoding='utf8'))
 rows={};counts=collections.Counter();totals=collections.Counter()
 for i,s,k,v,g,p,n in data:
  c=codes[k] if s=='LAPD' else overrides.get(k,groups[g])
@@ -22,7 +22,7 @@ assert len(rows)==396 and sum(totals.values())==1741677
 sql=['USE crime_management;',"""CREATE TABLE crime_category(category_id tinyint unsigned PRIMARY KEY,category_code char(3) UNIQUE NOT NULL,nature varchar(40) NOT NULL,category_name varchar(50) UNIQUE NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"""]
 sql.append('INSERT INTO crime_category VALUES '+','.join(f"({i},'C{i:02}',{q(a)},{q(b)})" for i,(a,b) in enumerate(zip(nature,names),1))+';')
 sql+=['ALTER TABLE crime_type_mapping ADD category_id tinyint unsigned;','UPDATE crime_type_mapping SET category_id=CASE mapping_id '+' '.join(f'WHEN {i} THEN {c}' for i,c in rows.values())+' END;','ALTER TABLE crime_type_mapping MODIFY category_id tinyint unsigned NOT NULL,ADD FOREIGN KEY(category_id) REFERENCES crime_category(category_id);']
-Path('crime_demo/category_rules.sql').write_text('\n'.join(sql))
+Path('database/app/category_rules.sql').write_text('\n'.join(sql))
 with open('犯罪分类映射.csv','w',newline='',encoding='utf-8-sig') as f:
  w=csv.writer(f);w.writerow(['映射编号','来源','原始代码','原始描述','来源大类','犯罪性质','大类编号','统一大类','记录数'])
  for key,(i,c) in sorted(rows.items()):w.writerow([i,*key,nature[c-1],f'C{c:02}',names[c-1],counts[i]])

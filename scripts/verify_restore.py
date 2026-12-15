@@ -7,7 +7,7 @@ import subprocess
 import time
 import tempfile
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 BIN=Path('E:/MySQL/Server/bin')
 MYSQL=Path('C:/Program Files/MySQL/MySQL Workbench 8.0/mysql.exe')
 DATA=Path(tempfile.gettempdir())/'crime_restore_validation_01a1da03'
@@ -49,11 +49,11 @@ def main():
             except RuntimeError:
                 time.sleep(.5)
         else: raise RuntimeError('Restore server did not start')
-        mysql((ROOT/'crime.sql').read_text(encoding='utf-8-sig'),PORT)
+        mysql((ROOT/'database/core/crime.sql').read_text(encoding='utf-8-sig'),PORT)
         assert mysql('USE crime_management; SELECT COUNT(*) FROM crime_case;',PORT)=='24','Fresh installation failed'
         print('PASS: complete SQL installs successfully into an empty MySQL instance',flush=True)
-        mysql((ROOT/'crime_management_backup.sql').read_text(encoding='utf-8-sig'),PORT)
-        mysql((ROOT/'database_access.sql').read_text(encoding='utf-8-sig'),PORT)
+        mysql((ROOT/'database/core/crime_management_backup.sql').read_text(encoding='utf-8-sig'),PORT)
+        mysql((ROOT/'database/core/database_access.sql').read_text(encoding='utf-8-sig'),PORT)
         schema_check="SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA='crime_management' ORDER BY TABLE_NAME; SELECT ROUTINE_NAME,ROUTINE_TYPE FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='crime_management' ORDER BY ROUTINE_NAME; SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='crime_management' ORDER BY TRIGGER_NAME;"
         assert mysql(schema_check,3306)==mysql(schema_check,PORT),'Restored object names differ'
         table_names=mysql("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA='crime_management' AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME;",3306).splitlines()
@@ -63,7 +63,7 @@ def main():
         for user,expected in [('officer_demo','12'),('manager_demo','16'),('technician_demo','0'),('public_demo','0')]:
             assert mysql('USE crime_management; SELECT COUNT(*) FROM v_case_details;',PORT,user,creds[user])==expected
         mysql("USE crime_management; START TRANSACTION; SET @restore_case=(SELECT case_id FROM v_case_details WHERE case_status<>'closed' LIMIT 1); CALL sp_update_case(@restore_case,'closed','2026-12-01','恢复验证'); ROLLBACK;",PORT,'officer_demo',creds['officer_demo'])
-        (ROOT/'database_restore_validation.json').write_text(json.dumps({'passed':True,'schema':'crime_management','isolated_port':PORT,'checks':['fresh installation','table/view/routine/trigger names','all table row counts','restored account roles and data scope','restored business procedure and audit trigger']},ensure_ascii=False,indent=2),encoding='utf-8')
+        (ROOT/'reports/database_restore_validation.json').write_text(json.dumps({'passed':True,'schema':'crime_management','isolated_port':PORT,'checks':['fresh installation','table/view/routine/trigger names','all table row counts','restored account roles and data scope','restored business procedure and audit trigger']},ensure_ascii=False,indent=2),encoding='utf-8')
         print('PASS: backup restored in isolated MySQL; all object names and row counts match; roles and business operations work',flush=True)
     finally:
         try:

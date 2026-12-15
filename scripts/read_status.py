@@ -8,7 +8,7 @@ with open('data/lapd_2020_2024.csv',encoding='utf-8-sig',newline='') as f:
   assert key not in values
   values[key]=pair; counts[pair]+=1
 print(counts,flush=True)
-Path('status_counts.json').write_text(json.dumps([[*k,v] for k,v in counts.items()]))
+Path('database/reference/status_counts.json').write_text(json.dumps([[*k,v] for k,v in counts.items()]))
 assert len(values)==1004894
 p=subprocess.Popen(mysql+['-BNq','-e',"SELECT source_event_id,source_case_no,YEAR(event_time) FROM source_crime_event WHERE source_id=(SELECT source_id FROM crime_source WHERE source_code='LAPD') ORDER BY source_event_id"],stdout=subprocess.PIPE)
 with open('crime_demo/build/status_rows.tsv','w') as out:

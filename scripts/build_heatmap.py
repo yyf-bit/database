@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[1]
 data = root / 'data'
 years = range(2020, 2025)
 snapshot = {}

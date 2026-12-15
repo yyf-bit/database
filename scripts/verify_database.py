@@ -6,7 +6,7 @@ import subprocess
 import time
 import uuid
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MYSQL = 'C:/Program Files/MySQL/MySQL Workbench 8.0/mysql.exe'
 credentials = json.loads((ROOT/'database_accounts.json').read_text(encoding='utf-8'))
 results = []
@@ -128,11 +128,11 @@ ROLLBACK;
     counts_before=query('SELECT COUNT(*) FROM crime_case; SELECT COUNT(*) FROM audit_log;')
     performance_output=query(performance)
     check('5000-row performance fixture rolled back',query('SELECT COUNT(*) FROM crime_case; SELECT COUNT(*) FROM audit_log;')==counts_before)
-    (ROOT/'database_performance.txt').write_text(performance_output,encoding='utf-8')
+    (ROOT/'reports/database_performance.txt').write_text(performance_output,encoding='utf-8')
     check('index execution plan inspected','idx_case_district_time' in performance_output and 'Table scan' in performance_output)
     summary=query("SELECT 'tables',COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='crime_management' AND TABLE_TYPE='BASE TABLE' UNION ALL SELECT 'views',COUNT(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA='crime_management' UNION ALL SELECT 'procedures',COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='crime_management' AND ROUTINE_TYPE='PROCEDURE' UNION ALL SELECT 'functions',COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='crime_management' AND ROUTINE_TYPE='FUNCTION' UNION ALL SELECT 'triggers',COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='crime_management';")
-    report={'passed':len(results),'checks':results,'duration_seconds':round(time.time()-started,2),'objects':summary,'performance_file':'database_performance.txt'}
-    (ROOT/'database_validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+    report={'passed':len(results),'checks':results,'duration_seconds':round(time.time()-started,2),'objects':summary,'performance_file':'reports/database_performance.txt'}
+    (ROOT/'reports/database_validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(summary,flush=True)
     print('All checks passed:',len(results),flush=True)
 

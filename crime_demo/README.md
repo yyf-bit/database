@@ -115,4 +115,4 @@ flowchart LR
 
 首页只提供入口。公共统计和犯罪分类直接开放汇总。右上角工作人员登录后，办案员按区域办理，管理人员通过“调整区域负责人”选择甲乙分工。系统维护只提供账号、角色和审计，另可查看公众汇总。本文此前单案主办权限与公众登录示例不再适用。
 
-已有区域工作台版本的数据库升级脚本为 area_duty.sql，仅在未升级的数据库执行一次。本机已执行。公众汇总由后端以 public_demo 读取。重新编译会调用 setup_public.ps1，用当前 Windows 用户加密保存本地连接配置。更换运行用户或更新公众数据库密码后，在该 Windows 用户下重新运行 setup_public.ps1。浏览器验收使用 node tests/portal.mjs 8088。
+已有区域工作台版本的数据库升级脚本为 database/app/area_duty.sql，仅在未升级的数据库执行一次。本机已执行。公众汇总由后端以 public_demo 读取。重新编译会调用 setup_public.ps1，用当前 Windows 用户加密保存本地连接配置。更换运行用户或更新公众数据库密码后，在该 Windows 用户下重新运行 setup_public.ps1。浏览器验收使用 node tests/portal.mjs 8088。

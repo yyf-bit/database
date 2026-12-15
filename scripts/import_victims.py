@@ -1,6 +1,6 @@
 """Refresh anonymous LAPD profiles and aggregate counts using the local MySQL client."""
 import csv, pathlib, subprocess
-root = pathlib.Path(__file__).resolve().parent
+root = pathlib.Path(__file__).resolve().parents[1]
 client = 'C:/Program Files/MySQL/MySQL Workbench 8.0/mysql.exe'
 db = subprocess.Popen([client,'--host=127.0.0.1','--user=root','--default-character-set=utf8mb4','crime_management'], stdin=subprocess.PIPE, encoding='utf8')
 def send(sql):
@@ -24,7 +24,7 @@ with (root/'data/lapd_2020_2024.csv').open(encoding='utf-8-sig',newline='') as f
         batch.append('('+','.join(fields)+')')
         if len(batch)>=3000: flush()
 flush()
-send((root/'crime_demo/victims.sql').read_text(encoding='utf-8-sig'))
+send((root/'database/app/victims.sql').read_text(encoding='utf-8-sig'))
 db.stdin.close()
 raise SystemExit(db.wait())
 

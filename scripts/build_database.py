@@ -3,7 +3,7 @@ import json
 import re
 import secrets
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL = Path('E:/26_full/数据库/crime.sql')
 credentials_path = ROOT / 'database_accounts.json'
 if credentials_path.exists():
@@ -422,5 +422,5 @@ for name, password in credentials.items():
 
 result = '\n\n'.join(parts)+'\n'
 assert not re.search(r'^\s*--', result, re.M)
-(ROOT/'crime.complete.sql').write_text(result, encoding='utf-8')
+(ROOT/'database/core/crime.complete.sql').write_text(result, encoding='utf-8')
 print('Prepared complete script:', len(result.splitlines()), 'lines')

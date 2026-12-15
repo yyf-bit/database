@@ -2,7 +2,7 @@ from sync_la import mysql
 from pathlib import Path
 import subprocess,json
 def run(s):subprocess.run(mysql,input=s.encode(),check=True)
-pairs=json.loads(Path('status_counts.json').read_text())
+pairs=json.loads(Path('database/reference/status_counts.json').read_text())
 names={'IC':'继续调查','AA':'成年人被捕','JA':'未成年人被捕','AO':'成年人其他处理','JO':'未成年人其他处理','CC':'未知','':'未知'}
 ids={code:i for i,(code,desc,n) in enumerate(pairs,1)}
 assert len(ids)==len(pairs)==7
@@ -11,7 +11,7 @@ CREATE TABLE source_status_dict(status_id TINYINT UNSIGNED PRIMARY KEY,source_co
 INSERT INTO source_status_dict VALUES """+','.join(f"({ids[k]},'LAPD','{k}','{d}','{names[k]}')" for k,d,n in pairs)+""",(8,'LASD',NULL,NULL,'未提供');
 CREATE TABLE source_event_status(source_event_id BIGINT UNSIGNED PRIMARY KEY,status_id TINYINT UNSIGNED NOT NULL,case_year SMALLINT NOT NULL,KEY ix_status_year(status_id,case_year),FOREIGN KEY(source_event_id) REFERENCES source_crime_event(source_event_id),FOREIGN KEY(status_id) REFERENCES source_status_dict(status_id)) ENGINE=InnoDB;
 """
-Path('crime_demo/status_schema.sql').write_text(sql,encoding='utf8')
+Path('database/app/status_schema.sql').write_text(sql,encoding='utf8')
 run(sql)
 p=subprocess.Popen(mysql,stdin=subprocess.PIPE)
 a=[]

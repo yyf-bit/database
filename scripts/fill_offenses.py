@@ -5,7 +5,7 @@ def q(s):return "X'"+s.encode().hex()+"'"
 def run(s):
  subprocess.run(mysql,input=s.encode(),check=True)
 if __name__=='__main__':
- types=json.loads(Path('crime_labels.json').read_text(encoding='utf8'))
+ types=json.loads(Path('database/reference/crime_labels.json').read_text(encoding='utf8'))
  mapping={};items={}
  for i,src,k,v,g,p,n in types:
   mid=mapping.setdefault((src,k,v,g),i)
@@ -18,7 +18,7 @@ if __name__=='__main__':
  INSERT INTO crime_type_mapping VALUES """+','.join(f"({i},{q(s)},{q(k)},{q(v)},{q(g) if g else 'NULL'})" for (s,k,v,g),i in mapping.items())+""";
  ALTER TABLE source_crime_offense ADD mapping_id SMALLINT UNSIGNED, ADD part_category TINYINT, ADD event_at DATETIME,ADD INDEX ix_map_time(mapping_id,event_at,source_event_id), ADD CONSTRAINT fk_offense_mapping FOREIGN KEY(mapping_id) REFERENCES crime_type_mapping(mapping_id);
  """
- Path('crime_demo/offense_schema.sql').write_text(sql)
+ Path('database/app/offense_schema.sql').write_text(sql)
  run(sql)
  proc=subprocess.Popen(mysql,stdin=subprocess.PIPE)
  batch=[];prev=0

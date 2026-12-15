@@ -18,4 +18,4 @@ with open('crime_keys.tsv','w',encoding='utf8') as out:
     i=types.setdefault(key,len(types)+1);counts[i]+=1
     print(key[0],no,i,sep='\t',file=out)
   print(len(seen),len(types),flush=True)
-  Path('crime_labels.json').write_text(json.dumps([[i,*k,counts[i]] for k,i in types.items()],ensure_ascii=False),encoding='utf8')
+  Path('database/reference/crime_labels.json').write_text(json.dumps([[i,*k,counts[i]] for k,i in types.items()],ensure_ascii=False),encoding='utf8')

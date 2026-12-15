@@ -87,3 +87,6 @@ build_heatmap.py 已生成 index.html 静态网格。LAPD 1002654/1004894，LASD
 已同步 bin/web 和 bin/crime_demo.exe，8088 重启进程 57920。下一步浏览器查看公共统计侧栏受害人分析、两来源案件详情，尚未实测网页。
 匿名受害人功能提交 70c0dd9。
 2026-12-15 GitHub 保存。已核对 origin 为 yyf-bit/database，准备推送 main 上的 8 个提交及本次进度记录。若中断，比较 git rev-parse HEAD 和 git ls-remote origin refs/heads/main。
+2026-12-15 用户确认后已通过 git -c http.sslBackend=schannel push origin main 完成 9 个提交同步。ls-remote 确认远端与本地均为 dc83bab。增量备份 crime_demo/build/main-dc83bab.bundle。此条为本地同步回执。
+2026-12-15 整理仓库。已核对 Git 与脚本路径，按用途移动受版本控制的文件，保留应用启动及数据目录。下一步更新引用、编写入口说明并本地提交。
+已整理 52 个文件到 database、docs、reports、scripts。已更新 Python 根路径和 SQL、报告引用，新增 README.md。保留本地启动、配置和原始数据位置。未执行数据库脚本及测试。

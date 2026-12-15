@@ -5,7 +5,7 @@ def read(sql):
  p=subprocess.Popen(mysql+['-BNqr','-e',sql],stdout=subprocess.PIPE)
  for line in p.stdout:yield line.decode('utf8').rstrip('\r\n').split('\t')
  assert p.wait()==0
-labels=json.loads(Path('crime_labels.json').read_text(encoding='utf8'))
+labels=json.loads(Path('database/reference/crime_labels.json').read_text(encoding='utf8'))
 raw={str(i):(s,k,v,g,p or '2') for i,s,k,v,g,p,n in labels}
 expected={}
 for line in open('crime_keys.tsv'):
@@ -23,6 +23,6 @@ for s,no,i,k,v,g,p,tm,typ in read("""SELECT if(e.source_id=2,'LAPD','LASD'),e.so
  if num%500000==0: print(num,dict(errors),flush=True)
 agg={int(i):int(n) for i,n in read('select mapping_id,sum(total_cases) from stat_category group by mapping_id')}
 summary=dict(total=num,missing=len(expected),differences=errors,matched_stats=counts==agg,unique_labels=len(counts),by_category=list(read('select category_code,category_name,sum(total_cases) from v_category_stats group by category_code,category_name order by category_code')))
-Path('category_validation.json').write_text(json.dumps(summary,indent=2,ensure_ascii=False),encoding='utf8')
+Path('reports/category_validation.json').write_text(json.dumps(summary,indent=2,ensure_ascii=False),encoding='utf8')
 print(summary)
 assert num==1741677 and not expected and not errors and counts==agg
