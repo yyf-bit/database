@@ -89,7 +89,25 @@ async function renderCases(){
   const actions=[manager?region:null,status,mode,search,button('查询',()=>load(1))];
   if(manager)actions.push(button('调整区域负责人',adjustDuty));
   if(can('case.write'))actions.push(button('新增案件',createCase,'primary small'));
-  body.append(summary([['可见案件',fmt(counts.total),regions.join(' + ')||'本人授权范围'],['调查中',fmt(counts.active),'系统办理状态'],['已结案',fmt(counts.closed),'系统办理状态'],['覆盖报告辖区',fmt(counts.areas),'有案件的辖区']]),panel('案件列表','按案发时间倒序排列，每页 50 条。点击案号查看详情。',list),staff);
+  const peakCard=metric('单月最高案件数','—',regions.length?'正在读取月度汇总':'暂无授权区域');
+  const average=Number(counts.areas)>0?(Number(counts.total)/Number(counts.areas)).toLocaleString('zh-CN',{maximumFractionDigits:1}):'—';
+  const cards=el('div',{class:'summary'},
+    metric('可见案件',fmt(counts.total),regions.join(' + ')||'本人授权范围'),
+    peakCard,
+    metric('辖区平均案件数',average,'每个有案件的报告辖区'),
+    metric('覆盖报告辖区',fmt(counts.areas),'有案件的辖区'));
+  if(regions.length)api('/api/statistics').then(rows=>{
+    const monthly=new Map();
+    const allowed=new Set(regions.map(code=>code.trim()));
+    for(const row of rows){
+      if(!allowed.has(row.source_code)||!/^202[0-4]-/.test(row.case_month))continue;
+      monthly.set(row.case_month,(monthly.get(row.case_month)||0)+Number(row.total_cases));
+    }
+    const peak=Math.max(0,...monthly.values());
+    const dates=[...monthly].filter(([,n])=>n===peak).map(([date])=>date).sort();
+    peakCard.replaceWith(metric('单月最高案件数',dates.length?fmt(peak):'—',dates.join('、')||'暂无月度数据'));
+  }).catch(()=>peakCard.replaceWith(metric('单月最高案件数','—','月度汇总暂不可用')));
+  body.append(cards,panel('案件列表','按案发时间倒序排列，每页 50 条。点击案号查看详情。',list),staff);
   const filters=el('div',{class:'toolbar category-filters'},actions);
   list.before(filters);
   $('#content').replaceChildren(body);
