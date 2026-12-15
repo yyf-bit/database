@@ -274,7 +274,7 @@ Response handle(const Request&r){
             auto offset=std::to_string((std::stoull(integer(r.query,"page"))-1)*50);
             return {200,json(db.select("SELECT case_month,source_code,district_name,case_type,total_cases,closed_cases FROM v_web_district_counts WHERE case_month='"+m+"' ORDER BY source_code,district_id,case_type LIMIT 51 OFFSET "+offset))};
         }
-        if(r.path=="/api/reports"){require(p,"analysis.run");return {200,json(db.select("SELECT request_id,start_time,end_time,district_id,case_type,request_status,report_title,content,created_at FROM v_analysis_reports ORDER BY request_id DESC LIMIT 100"))};}
+        if(r.path=="/api/reports"){require(p,"analysis.run");return {200,json(db.select("SELECT request_id,start_time,end_time,district_id,case_type,request_status,report_title,content,created_at FROM v_my_reports ORDER BY request_id DESC LIMIT 100"))};}
         if(r.path=="/api/accounts"){require(p,"account.manage");return {200,json(db.select("SELECT user_id,user_name,account_status,GROUP_CONCAT(DISTINCT role_code ORDER BY role_code SEPARATOR ',') AS roles FROM v_user_permissions GROUP BY user_id,user_name,account_status ORDER BY user_id"))};}
         if(r.path=="/api/audit"){require(p,"audit.read");return {200,json(db.select("SELECT log_id,user_name,operation_type,target_table,target_id,operation_desc,operated_at FROM v_audit_log ORDER BY log_id DESC LIMIT 100"))};}
         if(r.path=="/api/categories"){
@@ -314,9 +314,11 @@ Response handle(const Request&r){
     }else if(r.path=="/api/reports/create"){
         require(p,"analysis.run");db.call("CALL sp_request_analysis_area(?,?,?,?,@created_request)",{date(f,"start_time"),date(f,"end_time"),std::nullopt,optional(field(f,"case_type",30,false))});
         auto rows=db.select("SELECT @created_request AS request_id");auto id=rows.empty()?"":value(rows[0],"request_id");if(id.empty())throw Error(500,"分析请求未创建");
-        db.call("CALL sp_generate_report_area(?)",{id});return {200,"{\"ok\":true,\"request_id\":"+quote(id)+"}"};
+        db.call("CALL sp_case_digest(?)",{id});return {200,"{\"ok\":true,\"request_id\":"+quote(id)+"}"};
+    }else if(r.path=="/api/reports/remove"){
+        require(p,"analysis.run");db.call("CALL sp_remove_my_report(?)",{integer(f,"request_id")});
     }else if(r.path=="/api/reports/generate"){
-        require(p,"analysis.run");db.call("CALL sp_generate_report_area(?)",{integer(f,"request_id")});
+        require(p,"analysis.run");db.call("CALL sp_case_digest(?)",{integer(f,"request_id")});
     }else if(r.path=="/api/accounts/status"){
         require(p,"account.manage");auto status=field(f,"account_status",20);if(status!="active"&&status!="disable")throw Error(400,"无效账号状态");db.call("CALL sp_set_account_status(?,?)",{integer(f,"user_id"),status});
     }else if(r.path=="/api/accounts/role"){

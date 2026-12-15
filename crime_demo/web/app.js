@@ -447,11 +447,99 @@ async function renderStatistics(){
   $('#content').replaceChildren(sourceCards(rows,districts.length),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
   await loadDetails();
 }
+function reportDigest(r){
+  let data;
+  try{data=JSON.parse(r.content||'null');}catch{}
+  const body=el('div',{class:'digest'});
+  if(!data){
+    body.append(el('p',{},'暂无报告内容。'));
+    if(['pending','failed'].includes(r.request_status))body.append(button('重试生成',async()=>{
+      await api('/api/reports/generate',{request_id:r.request_id});
+      await loadPage();
+    }));
+    return body;
+  }
+  const total=Number(data.total_cases);
+  const words=Array.isArray(data.words)?data.words.sort((a,b)=>b.n-a.n):[];
+  body.append(el('h3',{},'案件概览 · '+fmt(total)+' 起'));
+  if(!words.length){
+    body.append(el('p',{},!total?'该范围内没有案件，可调整日期或清空类型后再生成。':'旧版报告没有保存词频和辖区明细。'));
+    return body;
+  }
+  const first=words[0],month=String(data.peak.label);
+  const cloud=el('div',{class:'case-cloud'});
+  const ranked=el('div',{class:'note','aria-live':'polite'});
+  function describe(w){
+    ranked.textContent=w.label+' · '+fmt(w.n)+' 起，占 '+(100*w.n/total).toFixed(1)+'%';
+  }
+  describe(first);
+  for(const [i,w] of words.entries()){
+    const tag=button(w.label,()=>describe(w),'cloud-word');
+    tag.style.fontSize=(.84+1.05*Math.sqrt(w.n/first.n))+'rem';
+    tag.style.order=String(i%2?i:-i);
+    tag.title=fmt(w.n)+' 起';
+    tag.onfocus=tag.onmouseenter=()=>describe(w);
+    cloud.append(tag);
+  }
+  const top=words.slice(0,3);
+  const share=top.reduce((sum,w)=>sum+Number(w.n),0)*100/total;
+  body.append(el('h4',{},'案件类型词云'),el('p',{class:'note'},'按案件数显示前 24 种类型，点击词条查看数量和占比。'),cloud,ranked,
+    el('h4',{},'分析摘要'),
+    el('p',{},top.map(w=>w.label+'（'+fmt(w.n)+' 起）').join('、')+'，合计占本期案件的 '+share.toFixed(1)+'%。'),
+    el('p',{},'按所选日期统计，'+month.slice(0,4)+' 年 '+Number(month.slice(4))+' 月记录最多，共 '+fmt(data.peak.n)+' 起。案件最多的报告辖区为 '+data.hot.label+'，共 '+fmt(data.hot.n)+' 起。'),
+    el('details',{},el('summary',{},'查看词频明细'),table([['案件类型','label'],['案件数',w=>fmt(w.n)],['占比',w=>(w.n*100/total).toFixed(1)+'%']],words)));
+  return body;
+}
 async function renderReports(){
-  pageHead('分析报告','生成当前身份授权范围内的案件汇总，报告与请求完成状态在同一事务提交。','统计分析');
-  const rows=await api('/api/reports');const create=el('form',{class:'panel-form'},el('div',{class:'form-grid'},field('起始日期（包含）','start_time','date','2026-09-01',{required:true}),field('结束日期（不包含）','end_time','date','2026-12-01',{required:true}),field('案件类型（留空统计全部）','case_type','text','',{maxLength:30})));const err=el('p',{class:'form-error',role:'alert'});const submit=el('button',{class:'primary',type:'submit'},'生成统计报告');create.append(err,el('div',{class:'form-actions'},submit));create.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;err.textContent='';try{await api('/api/reports/create',Object.fromEntries(new FormData(create)));message('报告已生成，完成状态已同步提交');await loadPage();}catch(error){err.textContent=error.message+'；如已有待处理请求，可在下方重试。';}finally{submit.disabled=false;}});
-  const reports=el('div',{class:'report-list'},rows.map(r=>{let data;try{data=JSON.parse(r.content||'null');}catch{}return el('article',{class:'report'},el('div',{class:'toolbar'},el('h3',{},r.report_title||'分析请求 #'+r.request_id),badge(r.request_status)),el('p',{class:'note'},r.start_time+' 至 '+r.end_time+'，结束时间不包含'+(r.case_type?'，类型：'+r.case_type:'')),data?summary([['案件总数',data.total_cases],['已结案件',data.closed_cases],['未结案件',data.open_cases],['结案比例',(Number(data.closed_rate)*100).toFixed(1)+'%']]):null,!r.report_title&&['pending','failed'].includes(r.request_status)?button('重试生成',async()=>{await api('/api/reports/generate',{request_id:r.request_id});message('生成成功');await loadPage();},'secondary small'):null,data?el('details',{},el('summary',{},'查看报告原始数据'),el('pre',{},JSON.stringify(data,null,2))):null);}));
-  $('#content').replaceChildren(panel('新建统计报告','按当前负责区域统计，管理员可汇总两个区域。',create),el('h3',{},'历史报告'),el('p',{class:'note'},'报告生成后保留，用于展示请求、事务与统计结果。'),rows.length?reports:el('div',{class:'empty'},'暂无报告，可使用上方日期范围生成演示报告。'));
+  pageHead('案件分析报告','按当前授权范围生成报告。历史报告保留生成时的统计结果。','统计分析');
+  const rows=await api('/api/reports');
+  const create=el('form',{class:'panel-form'},el('div',{class:'form-grid'},
+    field('起始日期（包含）','start_time','date','2023-01-01',{required:true}),
+    field('结束日期（不包含）','end_time','date','2024-01-01',{required:true}),
+    field('案件类型（精确匹配，可留空）','case_type','text','',{maxLength:30})));
+  const err=el('p',{class:'form-error',role:'alert'});
+  const submit=el('button',{class:'primary',type:'submit'},'生成分析报告');
+  create.append(err,el('div',{class:'form-actions'},submit));
+  create.onsubmit=async e=>{
+    e.preventDefault();
+    const params=Object.fromEntries(new FormData(create));
+    if(params.start_time>=params.end_time){err.textContent='结束日期须晚于起始日期';return;}
+    submit.disabled=true;submit.textContent='正在汇总…';err.textContent='';
+    try{await api('/api/reports/create',params);if(state.page==='reports')await loadPage();}
+    catch(error){err.textContent=error.message;}
+    finally{submit.disabled=false;submit.textContent='生成分析报告';}
+  };
+  const selected=new Set();
+  const remove=button('删除所选',async()=>{
+    const ids=[...selected];
+    if(!ids.length||!confirm('从本人历史列表删除所选的 '+ids.length+' 份报告？原始记录保留供审计，不影响案件。'))return;
+    remove.disabled=true;
+    let count=0;
+    try{
+      for(const request_id of ids){await api('/api/reports/remove',{request_id});count++;}
+      message('已删除 '+count+' 份报告');
+    }catch(e){message('已删除 '+count+' 份，操作中断。'+e.message);}
+    finally{if(state.page==='reports')await loadPage();}
+  },'secondary small');
+  remove.disabled=true;
+  const reports=rows.map((r,i)=>{
+    const title=r.report_title||'分析请求 #'+r.request_id;
+    const check=el('input',{type:'checkbox','aria-label':'选择'+title,disabled:r.request_status==='processing'});
+    check.onchange=()=>{
+      if(check.checked)selected.add(r.request_id);else selected.delete(r.request_id);
+      remove.disabled=!selected.size;
+      remove.textContent=selected.size?'删除所选（'+selected.size+'）':'删除所选';
+    };
+    const reuse=button('按原条件新建',()=>{
+      for(const key of ['start_time','end_time'])create.elements[key].value=r[key].slice(0,10);
+      create.elements.case_type.value=r.case_type||'';
+      submit.focus();
+    });
+    const detail=el('details',{open:i===0},el('summary',{},title+' · '+r.start_time.slice(0,10)+' 至 '+r.end_time.slice(0,10)+'（不含） · '+(r.case_type||'全部类型')),reportDigest(r),reuse);
+    return el('article',{class:'digest-row'},check,detail,badge(r.request_status));
+  });
+  $('#content').replaceChildren(panel('新建分析报告','导入数据覆盖 2020–2024 年，默认统计 2023 全年。',create),
+    panel('历史报告','显示最近 100 份。勾选后可从个人历史中删除。',reports.length?el('div',{},reports):el('div',{class:'empty'},'暂无历史报告'),[remove]));
 }
 async function renderAccounts(){
   pageHead('账号与角色','管理业务账号的启停状态和角色配置。权限变化由数据库实时校验。','技术维护');

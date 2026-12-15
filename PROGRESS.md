@@ -90,3 +90,8 @@ build_heatmap.py 已生成 index.html 静态网格。LAPD 1002654/1004894，LASD
 2026-12-15 用户确认后已通过 git -c http.sslBackend=schannel push origin main 完成 9 个提交同步。ls-remote 确认远端与本地均为 dc83bab。增量备份 crime_demo/build/main-dc83bab.bundle。此条为本地同步回执。
 2026-12-15 整理仓库。已核对 Git 与脚本路径，按用途移动受版本控制的文件，保留应用启动及数据目录。下一步更新引用、编写入口说明并本地提交。
 已整理 52 个文件到 database、docs、reports、scripts。已更新 Python 根路径和 SQL、报告引用，新增 README.md。保留本地启动、配置和原始数据位置。未执行数据库脚本及测试。
+仓库整理本地提交 c2adfa3。后续从根目录 README.md 查看新路径，尚未推送。
+仓库整理提交 c2adfa3 已推送到 yyf-bit/database main，ls-remote 核对完整提交号一致。此回执仅保留在本地。
+分析报告改版。已核对旧报告不可物理删除，计划按授权范围生成案件类型词频、峰值月和辖区汇总，按本人请求逻辑删除，接入前端并编译。
+database/app/report_digest.sql 已部署，crime_demo/src/main.cpp 已编译。尚未替换运行中服务。
+已完成 web/app.js、style.css 词云、摘要、历史多选逻辑删除和旧条件复用，默认 2023 年。已同步并启动 8088。未运行浏览器与生成删除测试。
