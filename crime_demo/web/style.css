@@ -90,3 +90,4 @@
 .map-modes button{background:transparent;border:0;color:#395373}
 .map-modes button[aria-pressed=true]{background:#245bec;color:white}
 .grid-info[hidden]{display:none}
+.la-map a.carto-credit{left:0;right:auto}

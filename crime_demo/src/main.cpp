@@ -323,7 +323,7 @@ Response handle(const Request&r){
 }
 void sendResponse(SOCKET fd,const Response&r){
     const char*reason=r.status==200?"OK":r.status==401?"Unauthorized":r.status==403?"Forbidden":r.status==404?"Not Found":"Request Error";
-    std::string data="HTTP/1.1 "+std::to_string(r.status)+" "+reason+"\r\nContent-Type: "+r.type+"\r\nContent-Length: "+std::to_string(r.body.size())+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n";
+    std::string data="HTTP/1.1 "+std::to_string(r.status)+" "+reason+"\r\nContent-Type: "+r.type+"\r\nContent-Length: "+std::to_string(r.body.size())+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'self'; img-src 'self' https://tile.openstreetmap.org https://basemaps.cartocdn.com; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n";
     if(!r.cookie.empty())data+="Set-Cookie: "+r.cookie+"\r\n";data+="\r\n"+r.body;
     size_t pos=0;while(pos<data.size()){int n=send(fd,data.data()+pos,static_cast<int>(std::min<size_t>(65536,data.size()-pos)),0);if(n<=0)break;pos+=n;}
 }

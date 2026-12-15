@@ -215,7 +215,7 @@ function heatPanel(){
   const source=filter('地图来源',['全部来源','LAPD','LASD']);
   const tiles=el('div'),canvas=el('canvas',{'aria-label':'洛杉矶案件热力图，拖动平移，点击网格查看案件数'});
   const info=el('div',{class:'grid-info'}),legend=el('div',{class:'grid-info'});
-  const map=el('div',{class:'la-map'},tiles,canvas,el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener'},'© OpenStreetMap contributors'));
+  const map=el('div',{class:'la-map'},tiles,canvas,el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener'},'© OpenStreetMap contributors'),el('a',{href:'https://carto.com/attributions',target:'_blank',rel:'noopener',class:'carto-credit'},'© CARTO'));
   const colors=['#359ad4','#10b9aa','#f4d643','#fb8a32','#d82b45'];
   let z=10,cx,cy,drag,boxes=[],heat=true;
   const heatLabel=canvas.getAttribute('aria-label');
@@ -236,7 +236,7 @@ function heatPanel(){
   }
   const x=lon=>(lon+180)/360*256*2**z;
   const y=lat=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*256*2**z;
-  function reset(){z=map.clientWidth<550?9:10;cx=x(-118.27);cy=y(34.06);draw();}
+  function reset(){tiles.replaceChildren();z=map.clientWidth<550?9:10;cx=x(-118.27);cy=y(34.06);draw();}
   function draw(){
     const w=map.clientWidth,h=map.clientHeight;
     if(!w)return;
@@ -251,7 +251,17 @@ function heatPanel(){
         if(!img){
           img=el('img',{alt:'',src:'https://tile.openstreetmap.org/'+key+'.png'});
           img.dataset.tile=key;
-          img.onerror=()=>{img.hidden=true;};
+          img.onerror=()=>{
+            if(!img.isConnected)return;
+            if(!img.dataset.backup){
+              img.dataset.backup='yes';
+              img.src='https://basemaps.cartocdn.com/rastertiles/voyager/'+key+'.png';
+              return;
+            }
+            img.hidden=true;
+            draw();
+          };
+          img.onload=()=>{if(img.isConnected&&!heat)draw();};
           tiles.append(img);
         }
         keep.add(img);
@@ -261,12 +271,17 @@ function heatPanel(){
     for(const img of [...tiles.children])if(!keep.has(img))img.remove();
     const ratio=window.devicePixelRatio||1;
     canvas.width=w*ratio;canvas.height=h*ratio;
-    if(!heat){boxes=[];return;}
+    if(!heat){
+      boxes=[];
+      const failed=tiles.querySelector('img[hidden]');
+      info.textContent=failed?'部分街道底图加载失败，仅显示可用图块和地名。请检查网络后重试。':'拖动查看街道，切回热力图可对照当前位置的案件分布。';
+      if(!failed)return;
+    }
     const ctx=canvas.getContext('2d');
     ctx.scale(ratio,ratio);
     const cells=new Map();
     let total=0,mapped=0;
-    for(const [agency,years] of Object.entries(data)){
+    if(heat)for(const [agency,years] of Object.entries(data)){
       if(source.selectedIndex&&source.value!==agency)continue;
       for(const [date,[count,grid]] of Object.entries(years)){
         if(year.selectedIndex&&year.value!==date)continue;
@@ -292,6 +307,7 @@ function heatPanel(){
     for(const [name,lon,lat] of [['洛杉矶',-118.24,34.05],['圣莫尼卡',-118.49,34.01],['帕萨迪纳',-118.14,34.15],['长滩',-118.19,33.77],['兰开斯特',-118.14,34.7],['圣克拉里塔',-118.54,34.39]]){
       ctx.strokeText(name,x(lon)-left,y(lat)-top);ctx.fillText(name,x(lon)-left,y(lat)-top);
     }
+    if(!heat)return;
     info.textContent='已上图 '+fmt(mapped)+' 起 · 坐标缺失或范围外 '+fmt(total-mapped)+' 起 · 点击网格查看数量';
     legend.replaceChildren('每格案件数上限',...limits.map((n,i)=>el('span',{},el('b',{style:'color:'+colors[i]},'■ '),fmt(n))));
   }
