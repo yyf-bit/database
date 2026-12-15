@@ -149,7 +149,7 @@ Response handle(const Request&r){
     }
     if(r.path.rfind("/api/",0)!=0)throw Error(404,"页面不存在");
     static const std::set<std::string> publicPaths={
-        "/api/statistics","/api/statistics/status","/api/statistics/districts",
+        "/api/statistics","/api/statistics/victims","/api/statistics/status","/api/statistics/districts",
         "/api/statistics/month-groups","/api/statistics/details","/api/statistics/overview","/api/statistics/sources",
         "/api/statistics/yearly","/api/statistics/types","/api/categories"};
     const bool aggregate=r.method=="GET" && publicPaths.count(r.path);
@@ -219,13 +219,17 @@ Response handle(const Request&r){
         if(r.path=="/api/case-detail"){
             require(p,"case.read");
             auto id=integer(r.query,"case_id");
-            auto rows=db.select("SELECT * FROM v_region_detail WHERE case_id="+id+" LIMIT 1");
+            auto rows=db.select("SELECT d.*,v.case_id victim_record,v.age victim_age,v.sex victim_sex,v.descent victim_descent FROM v_region_detail d LEFT JOIN v_victim_detail v ON v.case_id=d.case_id WHERE d.case_id="+id+" LIMIT 1");
             if(rows.empty())throw Error(404,"案件不存在或已不在你的办理范围内，请刷新列表");
             return {200,json(rows)};
         }
         if(r.path=="/api/case-counts"){
             require(p,"case.read");
             return {200,json(db.select("SELECT COALESCE(SUM(total),0) total,COALESCE(SUM(areas),0) areas,COALESCE(SUM(closed),0) closed,(SELECT COUNT(*) FROM v_region_cases WHERE case_status='investigating') active,(SELECT GROUP_CONCAT(DISTINCT region_code ORDER BY region_code) FROM v_authorized_district WHERE region_code IN ('LAPD','LASD')) regions FROM v_region_summary"))};
+        }
+        if(r.path=="/api/statistics/victims"){
+            require(p,"public.read");
+            return {200,json(db.select("SELECT area,category_name,age_band,sex_group,n FROM v_victim_summary"))};
         }
         if(r.path=="/api/statistics/status"){
             require(p,"public.read");

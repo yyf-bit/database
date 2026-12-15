@@ -61,11 +61,11 @@ function enter(page){
   $('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;
   state.page=page;buildNav();loadPage();
 }
-const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
+const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['victims','受害人分析','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
 function showApp(data){setProfile(data);$('#login-page').close();$('#sign-in').hidden=true;$('#logout').hidden=false;$('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;buildNav();}
 function buildNav(){const allowed=pages.filter(p=>can(p[2]));if(!allowed.some(p=>p[0]===state.page))state.page=can('case.read')?'cases':can('account.manage')?'accounts':allowed[0]?.[0]||'statistics';$('#navigation').replaceChildren(...allowed.map((p,i)=>el('button',{type:'button',class:state.page===p[0]?'active':'',onclick:()=>{state.page=p[0];buildNav();loadPage();}},el('span',{class:'nav-index'},String(i+1).padStart(2,'0')),p[1])));}
 function pageHead(title,description,kicker){$('#page-title').textContent=title;$('#page-description').textContent=description;$('#page-kicker').textContent=kicker;}
-async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
+async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,victims:renderVictims,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
 function openModal(title,body){$('#modal-title').textContent=title;$('#modal-body').replaceChildren(body);if(!$('#modal').open)$('#modal').showModal();}
 function field(label,name,type='text',value='',options={}){let control;if(type==='select'){control=el('select',{name},(options.items||[]).map(([val,text])=>el('option',{value:val},text)));control.value=value;}else if(type==='textarea')control=el('textarea',{name,value,maxLength:options.maxLength||4000});else control=el('input',{name,type,value,...options});if(options.required)control.required=true;return el('div',{class:'field '+(options.full?'full':'')},el('label',{},label,control));}
 function formShell(fields,submitLabel,onSubmit){const form=el('form',{},el('div',{class:'form-grid'},fields));const error=el('p',{class:'form-error',role:'alert'});const submit=el('button',{type:'submit',class:'primary'},submitLabel);form.append(error,el('div',{class:'form-actions'},button('取消',()=>$('#modal').close(),'secondary'),submit));form.addEventListener('submit',async e=>{e.preventDefault();error.textContent='';submit.disabled=true;try{await onSubmit(Object.fromEntries(new FormData(form)));$('#modal').close();message('操作成功，数据库已更新');await loadPage();}catch(err){error.textContent=err.message;}finally{submit.disabled=false;}});return form;}
@@ -491,10 +491,64 @@ async function createCase(){
     field('案件说明','case_desc','textarea','',{full:true})
   ],'保存案件',data=>api('/api/cases/create',data)));
 }
+function victimDetails(r){
+  if(!r.victim_record)return el('p',{class:'note'},r.source_code==='LASD'?'LASD 数据集未提供受害人信息。':'暂无匿名受害人记录。');
+  const sex=({M:'男',F:'女'})[r.victim_sex?.toUpperCase()]||'未知或其他';
+  const descent=r.victim_descent?.trim();
+  const fields=[['年龄',Number(r.victim_age)>0?r.victim_age+' 岁':'未知'],['性别',sex],['族裔（来源代码）',descent&&descent!=='X'?descent:'未知']];
+  return el('dl',{},fields.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value))));
+}
+
+async function renderVictims(){
+  pageHead('受害人分析','2020–2024 年 LAPD 匿名记录，每案计一条，不能据此统计独立人数。LASD 未提供受害人字段。','公共统计');
+  const target=el('div',{},el('p',{class:'loading'},'正在读取受害人汇总…'));
+  $('#content').replaceChildren(target);
+  const rows=await api('/api/statistics/victims');
+  const ages=['未知','1–17 岁','18–24 岁','25–34 岁','35–44 岁','45–59 岁','60 岁及以上'];
+  const sexes=['男','女','未知或其他'];
+  const columns=(labels,key)=>labels.map((label,i)=>[key==='sex'?'性别 · '+label:label,r=>fmt(r[key][i])]);
+  function selector(label,key){
+    return el('select',{'aria-label':label},el('option',{value:''},label),
+      [...new Set(rows.map(r=>r[key]))].sort((a,b)=>a.localeCompare(b,'zh')).map(v=>el('option',{value:v},v)));
+  }
+  const area=selector('全部辖区','area'),category=selector('全部犯罪大类','category_name');
+  const body=el('div');
+  function draw(){
+    const selected=rows.filter(r=>(!area.value||area.value===r.area)&&(!category.value||category.value===r.category_name));
+    const group=key=>{
+      const groups=new Map();
+      for(const r of selected){
+        const name=r[key]||'合计';
+        if(!groups.has(name))groups.set(name,{name,total:0,age:ages.map(()=>0),sex:[0,0,0]});
+        const item=groups.get(name),n=Number(r.n);
+        item.total+=n;
+        item.age[Number(r.age_band)]+=n;
+        item.sex[r.sex_group==='M'?0:r.sex_group==='F'?1:2]+=n;
+      }
+      return [...groups.values()].sort((a,b)=>b.total-a.total);
+    };
+    const [all]=group(null);
+    if(!all){body.replaceChildren(el('p',{class:'empty'},'当前条件下没有记录'));return;}
+    function distribution(labels,values){
+      return table([['分组','label'],['记录数',r=>fmt(r.n)],['占比',r=>(100*r.n/all.total).toFixed(2)+'%'],['分布',r=>el('progress',{max:all.total,value:r.n,'aria-label':r.label})]],
+        labels.map((label,i)=>({label,n:values[i]})));
+    }
+    const matrix=(key,title,includeSex)=>table([[title,'name'],['合计',r=>fmt(r.total)],...columns(ages,'age'),...(includeSex?columns(sexes,'sex'):[])],
+      group(key));
+    body.replaceChildren(
+      panel('年龄段分布','按 1–99 岁统计，缺失、零值及异常值计入未知。',distribution(ages,all.age)),
+      panel('性别分布','占比包含未知和其他记录。',distribution(sexes,all.sex)),
+      panel('犯罪大类 × 受害人年龄','按案件的主要犯罪代码归类。',matrix('category_name','犯罪大类',false)),
+      panel('辖区受害人特征','按 LAPD 警务辖区统计，年龄和性别分别汇总。',matrix('area','辖区',true)));
+  }
+  area.onchange=category.onchange=draw;
+  target.replaceChildren(panel('筛选范围','筛选条件同时应用于下方四张表。',el('div'),[area,category,button('重置',()=>{area.value=category.value='';draw();})]),body);
+  draw();
+}
 async function caseDetails(row){
   const id=encodeURIComponent(row.case_id);
   const [r]=await api('/api/case-detail?case_id='+id);
-  const people=await api('/api/people?case_id='+id);
+
   if(!state.user||state.page!=='cases')return;
   const fields=[['系统状态',statusNames[r.case_status]],['区域负责人',dutyName(r)],['辖区',r.district_name],['案件类型',r.case_type],['案发时间',r.case_time],['立案时间',r.file_time],['结案时间',r.close_time],['案发地址',r.address],['案件说明',r.case_desc]];
   openModal('案件详情 · '+r.case_no,el('section',{class:'record-detail'},
@@ -502,8 +556,8 @@ async function caseDetails(row){
     el('dl',{},fields.map(([k,v])=>el('div',{},el('dt',{},k),el('dd',{},v||'—')))),
     el('h3',{},'原始犯罪记录'),
     r.source_case_no?sourceRecordBody({...r,case_time:r.event_time,address:r.source_address}):el('p',{class:'note'},'该案件未关联原始犯罪记录。'),
-    el('h3',{},'关联人员'),
-    table([['姓名','person_name'],['涉案角色','involvement_role'],['联系电话','phone']],people,'暂无关联人员')));
+    el('h3',{},'匿名受害人信息'),
+    victimDetails(r)));
   $('#modal').scrollTop=0;
   $('#modal-body').scrollTop=0;
   $('#modal').addEventListener('close',()=>{if(!$('#modal').open)$('#modal-body').replaceChildren();},{once:true});
