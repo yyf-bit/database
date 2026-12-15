@@ -61,11 +61,11 @@ function enter(page){
   $('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;
   state.page=page;buildNav();loadPage();
 }
-const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['victims','受害人分析','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
+const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['annual','年度回顾','public.read'],['victims','受害人分析','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
 function showApp(data){setProfile(data);$('#login-page').close();$('#sign-in').hidden=true;$('#logout').hidden=false;$('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;buildNav();}
 function buildNav(){const allowed=pages.filter(p=>can(p[2]));if(!allowed.some(p=>p[0]===state.page))state.page=can('case.read')?'cases':can('account.manage')?'accounts':allowed[0]?.[0]||'statistics';$('#navigation').replaceChildren(...allowed.map((p,i)=>el('button',{type:'button',class:state.page===p[0]?'active':'',onclick:()=>{state.page=p[0];buildNav();loadPage();}},el('span',{class:'nav-index'},String(i+1).padStart(2,'0')),p[1])));}
 function pageHead(title,description,kicker){$('#page-title').textContent=title;$('#page-description').textContent=description;$('#page-kicker').textContent=kicker;}
-async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,victims:renderVictims,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
+async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,annual:renderAnnual,victims:renderVictims,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
 function openModal(title,body){$('#modal-title').textContent=title;$('#modal-body').replaceChildren(body);if(!$('#modal').open)$('#modal').showModal();}
 function field(label,name,type='text',value='',options={}){let control;if(type==='select'){control=el('select',{name},(options.items||[]).map(([val,text])=>el('option',{value:val},text)));control.value=value;}else if(type==='textarea')control=el('textarea',{name,value,maxLength:options.maxLength||4000});else control=el('input',{name,type,value,...options});if(options.required)control.required=true;return el('div',{class:'field '+(options.full?'full':'')},el('label',{},label,control));}
 function formShell(fields,submitLabel,onSubmit){const form=el('form',{},el('div',{class:'form-grid'},fields));const error=el('p',{class:'form-error',role:'alert'});const submit=el('button',{type:'submit',class:'primary'},submitLabel);form.append(error,el('div',{class:'form-actions'},button('取消',()=>$('#modal').close(),'secondary'),submit));form.addEventListener('submit',async e=>{e.preventDefault();error.textContent='';submit.disabled=true;try{await onSubmit(Object.fromEntries(new FormData(form)));$('#modal').close();message('操作成功，数据库已更新');await loadPage();}catch(err){error.textContent=err.message;}finally{submit.disabled=false;}});return form;}
@@ -444,8 +444,67 @@ async function renderStatistics(){
   source.onchange=()=>{setAreas();drawPage();};
   for(const ctrl of [area,category,order])ctrl.onchange=()=>drawPage();
   const reset=button('重置',()=>{year.value=years[0];setMonths();month.value=months[0];source.value=category.value=area.value='';order.value='desc';return loadDetails();});
-  $('#content').replaceChildren(sourceCards(rows,districts.length),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
+  $('#content').replaceChildren(sourceCards(rows,districts.length),button('查看公共安全年度回顾',()=>enter('annual'),'primary'),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
   await loadDetails();
+}
+function annualCloud(words,total){
+  const first=words[0];
+  const cloud=el('div',{class:'case-cloud'});
+  const ranked=el('div',{class:'note','aria-live':'polite'});
+  function describe(w){
+    ranked.textContent=w.label+' · '+fmt(w.n)+' 起，占 '+(100*w.n/total).toFixed(1)+'%';
+  }
+  describe(first);
+  for(const [i,w] of words.entries()){
+    const tag=button(w.label,()=>describe(w),'cloud-word');
+    tag.style.fontSize=(.84+1.05*Math.sqrt(w.n/first.n))+'rem';
+    tag.style.order=String(i%2?i:-i);
+    tag.title=fmt(w.n)+' 起';
+    tag.onfocus=tag.onmouseenter=()=>describe(w);
+    cloud.append(tag);
+  }
+  return el('div',{class:'annual-section'},cloud,ranked);
+}
+async function renderAnnual(){
+  pageHead('公共安全年度回顾','按案发年份阅读公开统计。记录数反映数据集覆盖范围，不能直接衡量地区安全程度。','年度回顾');
+  const [months,types]=await Promise.all([api('/api/statistics'),api('/api/categories')]);
+  const year=el('select',{'aria-label':'回顾年份'},['2024','2023','2022','2021','2020'].map(y=>el('option',{value:y},y+' 年')));
+  const agency=el('select',{'aria-label':'回顾来源'},el('option',{value:''},'全部来源'),['LAPD','LASD'].map(a=>el('option',{value:a},a)));
+  const body=el('div');
+  function draw(){
+    const y=year.value,a=agency.value;
+    const match=r=>!a||r.source_code===a;
+    const series=Array(12).fill(0),groups=new Map();
+    for(const r of months.filter(match)){
+      if(r.case_month.startsWith(y+'-'))series[Number(r.case_month.slice(5,7))-1]+=Number(r.total_cases);
+    }
+    for(const r of types.filter(match)){
+      if(String(r.case_year)!==y)continue;
+      groups.set(r.category_name,(groups.get(r.category_name)||0)+Number(r.total_cases));
+    }
+    const words=[...groups].map(([label,n])=>({label,n})).filter(w=>w.n>0).sort((x,b)=>b.n-x.n);
+    const classified=words.reduce((t,w)=>t+w.n,0);
+    const total=series.reduce((t,n)=>t+n,0),peak=Math.max(...series);
+    const prior=sumCases(months.filter(r=>match(r)&&r.case_month.startsWith((Number(y)-1)+'-')));
+    const partial=y==='2024'&&a!=='LASD';
+    const change=partial?'2024 年 LAPD 数据覆盖不完整，暂不作同比。':prior?'较上年同期'+(total===prior?'持平':(total>prior?'增加 ':'减少 ')+(Math.abs(total-prior)*100/prior).toFixed(1)+'%')+'。':'';
+    if(!total){body.replaceChildren(el('div',{class:'empty'},'该年度暂无记录'));return;}
+    const peakMonths=series.flatMap((n,i)=>n===peak?[i+1+' 月']:[]).join('、');
+    const intro=el('section',{class:'year-cover'},el('span',{},y+'  /  '+(a||'LAPD + LASD')),el('h2',{},fmt(total)+' 起案件'),el('p',{},change+'记录最多的月份为 '+peakMonths+'，共 '+fmt(peak)+' 起。'));
+    const bars=el('div',{class:'year-bars'},series.map((n,i)=>{
+      const bar=el('div',{class:n===peak?'peak':''});
+      bar.style.height=(100*n/peak)+'%';
+      const label=(i+1)+' 月 · '+fmt(n)+' 起';
+      return el('div',{title:label,'aria-label':label,tabIndex:0},bar,el('small',{},String(i+1)));
+    }));
+    body.replaceChildren(intro,panel('一年中的案件变化','横轴为 1–12 月，深色标出峰值。',bars));
+    if(!classified){body.append(el('p',{},'暂无分类统计'));return;}
+    body.append(panel('年度案件词云','按 '+fmt(classified)+' 条分类记录统计，点击大类查看数量和占比。',annualCloud(words,classified)),
+      panel('年度前三大类','按分类记录数降序排列。',table([['排名','rank'],['犯罪大类','label'],['记录数',w=>fmt(w.n)],['占比',w=>(w.n*100/classified).toFixed(1)+'%']],words.slice(0,3).map((w,i)=>({...w,rank:i+1})))));
+  }
+  year.onchange=agency.onchange=draw;
+  $('#content').replaceChildren(panel('选择年度和来源','',body,[year,agency]));
+  draw();
 }
 function reportDigest(r){
   let data;
@@ -463,31 +522,18 @@ function reportDigest(r){
   const words=Array.isArray(data.words)?data.words.sort((a,b)=>b.n-a.n):[];
   body.append(el('h3',{},'案件概览 · '+fmt(total)+' 起'));
   if(!words.length){
-    body.append(el('p',{},!total?'该范围内没有案件，可调整日期或清空类型后再生成。':'旧版报告没有保存词频和辖区明细。'));
+    body.append(el('p',{},!total?'该范围内没有案件，可调整日期或清空类型后再生成。':'旧版报告仅保存了案件总量和办理状态。可按原条件生成新版总结。'));
     return body;
-  }
-  const first=words[0],month=String(data.peak.label);
-  const cloud=el('div',{class:'case-cloud'});
-  const ranked=el('div',{class:'note','aria-live':'polite'});
-  function describe(w){
-    ranked.textContent=w.label+' · '+fmt(w.n)+' 起，占 '+(100*w.n/total).toFixed(1)+'%';
-  }
-  describe(first);
-  for(const [i,w] of words.entries()){
-    const tag=button(w.label,()=>describe(w),'cloud-word');
-    tag.style.fontSize=(.84+1.05*Math.sqrt(w.n/first.n))+'rem';
-    tag.style.order=String(i%2?i:-i);
-    tag.title=fmt(w.n)+' 起';
-    tag.onfocus=tag.onmouseenter=()=>describe(w);
-    cloud.append(tag);
   }
   const top=words.slice(0,3);
   const share=top.reduce((sum,w)=>sum+Number(w.n),0)*100/total;
-  body.append(el('h4',{},'案件类型词云'),el('p',{class:'note'},'按案件数显示前 24 种类型，点击词条查看数量和占比。'),cloud,ranked,
-    el('h4',{},'分析摘要'),
-    el('p',{},top.map(w=>w.label+'（'+fmt(w.n)+' 起）').join('、')+'，合计占本期案件的 '+share.toFixed(1)+'%。'),
-    el('p',{},'按所选日期统计，'+month.slice(0,4)+' 年 '+Number(month.slice(4))+' 月记录最多，共 '+fmt(data.peak.n)+' 起。案件最多的报告辖区为 '+data.hot.label+'，共 '+fmt(data.hot.n)+' 起。'),
-    el('details',{},el('summary',{},'查看词频明细'),table([['案件类型','label'],['案件数',w=>fmt(w.n)],['占比',w=>(w.n*100/total).toFixed(1)+'%']],words)));
+  const month=String(data.peak.label);
+  const days=(Date.parse(r.end_time.slice(0,10))-Date.parse(r.start_time.slice(0,10)))/86400000;
+  body.append(
+    el('p',{},'本次统计覆盖生成报告时获授权的案件，按案发时间从 '+r.start_time.slice(0,10)+' 起至 '+r.end_time.slice(0,10)+' 前，共 '+days+' 天。'+(r.case_type?'仅统计“'+r.case_type+'”。':'涵盖全部案件类型。')+'日均记录 '+(total/days).toFixed(1)+' 起。'),
+    el('p',{},'案件最多的报告辖区为 '+data.hot.label+'，共 '+fmt(data.hot.n)+' 起，占本期 '+(100*data.hot.n/total).toFixed(1)+'%。'));
+  if(!r.case_type)body.append(el('p',{},'主要案件类型为 '+top.map(w=>w.label+'（'+fmt(w.n)+' 起）').join('、')+'，合计占本期案件的 '+share.toFixed(1)+'%。'));
+  if(Number(data.peak.n)<total)body.append(el('p',{},'在所选时间段内，'+month.slice(0,4)+' 年 '+Number(month.slice(4))+' 月的记录数最高，共 '+fmt(data.peak.n)+' 起，占本期 '+(100*data.peak.n/total).toFixed(1)+'%。'));
   return body;
 }
 async function renderReports(){

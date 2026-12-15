@@ -103,3 +103,17 @@
 .case-cloud .cloud-word:nth-child(3n+2){color:#67539a}
 .case-cloud .cloud-word:is(:hover,:focus){text-decoration:underline}
 @media(max-width:680px){.digest-row{grid-template-columns:auto minmax(0,1fr);padding:12px}.digest-row>.badge{grid-column:2}.case-cloud{padding:10px}}
+
+.year-cover{padding:clamp(20px,4vw,48px);background:linear-gradient(115deg,#102c50,#12575f);color:white;text-align:center}
+.year-cover span{letter-spacing:.12em;color:#97ebe2;font-weight:700}
+.year-cover h2{font-size:clamp(26px,4vw,48px);color:white;margin:12px 0}
+.year-cover p{color:#e1f2ff;line-height:1.8}
+.annual-section{padding:12px 20px 22px;text-align:center}
+.year-bars{height:215px;padding:20px 5% 40px;display:flex;gap:2%}
+.year-bars>div{flex:1;position:relative;display:flex;align-items:flex-end;justify-content:center}
+.year-bars>div>div{width:100%;max-width:56px;background:#7bc8c3;border-radius:6px 6px 0 0}
+.year-bars>div>.peak{background:#2155bb}
+.year-bars small{position:absolute;bottom:-24px}
+.year-bars>div:is(:focus,:hover):after{content:attr(aria-label);position:absolute;top:0;background:#132b46;color:white;padding:6px;border-radius:6px;white-space:nowrap;z-index:1}
+.year-bars>div:nth-child(-n+3):after{left:0}
+.year-bars>div:nth-last-child(-n+3):after{right:0}
