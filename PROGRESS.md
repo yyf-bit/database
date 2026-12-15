@@ -85,3 +85,5 @@ build_heatmap.py 已生成 index.html 静态网格。LAPD 1002654/1004894，LASD
 已写 import_victims.py、crime_demo/victims.sql、src/main.cpp。首次暂存犯罪代码列误用描述，已改用第 9 列重新导入。
 导入成功 1004894 条，年龄 1–99 岁共 735578 条。后端已编译，web/app.js 新增受害人分析及详情。
 已同步 bin/web 和 bin/crime_demo.exe，8088 重启进程 57920。下一步浏览器查看公共统计侧栏受害人分析、两来源案件详情，尚未实测网页。
+匿名受害人功能提交 70c0dd9。
+2026-12-15 GitHub 保存。已核对 origin 为 yyf-bit/database，准备推送 main 上的 8 个提交及本次进度记录。若中断，比较 git rev-parse HEAD 和 git ls-remote origin refs/heads/main。
