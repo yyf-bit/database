@@ -118,3 +118,6 @@ database/app/report_digest.sql 已部署，crime_demo/src/main.cpp 已编译。�
 2026-12-16 多源查询。已查 stat_yearly 五年双来源均有数据，2021 共 353246 起。原接口先限制最近500条。计划按时间索引和事件ID稳定分页，来源及关键词先筛选，再同步前后端。
 database/app/source_search.sql 已部署，crime_demo/src/main.cpp 已编译，web/app.js 改为服务端筛选分页和年度统计。
 已同步运行文件并启动 8088。未运行浏览器测试。
+多源查询提交 142b238。后续可在管理端查看 2021 年双来源列表。
+2026-12-16 受害人分析加载优化。已定位汇总视图逐行权限判断风险和前端重复请求、重复分组。计划仅更新汇总视图，缓存公开统计并支持主动刷新，不重导案件。
+已部署 database/app/victims.sql 中单独的 v_victim_summary 视图，汇总表 5714 行。crime_demo/web/app.js 已同步 bin/web，采用 5 分钟页内缓存、请求合并、按辖区和大类预分组，刷新按钮失效缓存。未实测耗时。

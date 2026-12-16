@@ -23,7 +23,9 @@ CREATE OR REPLACE SQL SECURITY DEFINER VIEW v_victim_detail AS
  SELECT p.* FROM victim_profile p JOIN v_region_cases c USING(case_id) WHERE fn_has_permission('case.read');
 GRANT SELECT ON crime_management.v_victim_detail TO 'crime_manager'@'%','crime_officer'@'%';
 CREATE OR REPLACE SQL SECURITY DEFINER VIEW v_victim_summary AS
- SELECT * FROM victim_summary WHERE fn_has_permission('public.read');
+ SELECT v.area,v.category_name,v.age_band,v.sex_group,v.n
+ FROM (SELECT fn_has_permission('public.read') AS allowed LIMIT 1) access_check
+ STRAIGHT_JOIN victim_summary v ON access_check.allowed=1;
 GRANT SELECT ON crime_management.v_victim_summary TO 'crime_public'@'%';
 SELECT COUNT(*) profiles,COUNT(age) known_age FROM victim_profile;
 SELECT category_name,SUM(n) FROM victim_summary GROUP BY category_name;

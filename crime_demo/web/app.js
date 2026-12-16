@@ -691,7 +691,10 @@ async function renderAudit(){
 $('#username').addEventListener('change',()=>{$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();$('#login-error').textContent='';$('#login-button').disabled=true;try{const data=await api('/api/login',Object.fromEntries(new FormData(e.currentTarget)));$('#password').value='';sessionStorage.setItem('staff','yes');state.page='';showApp(data);await loadPage();}catch(error){$('#login-error').textContent=error.message;}finally{$('#login-button').disabled=false;}});
 $('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('staff');location.replace('/');}catch(e){message(e.message);}});
-$('#refresh').addEventListener('click',loadPage);$('#close-modal').addEventListener('click',()=>$('#modal').close());
+$('#refresh').addEventListener('click',()=>{
+  if(state.page==='victims')victimCache=null;
+  loadPage();
+});$('#close-modal').addEventListener('click',()=>$('#modal').close());
 showLogin();
 $('#go-home').onclick=home;$('#home-link').onclick=home;
 $('#sign-in').onclick=loginDialog;$('#dismiss').onclick=()=>$('#login-page').close();
@@ -722,11 +725,36 @@ function victimDetails(r){
   return el('dl',{},fields.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value))));
 }
 
+// Cache only public aggregates in this tab. Concurrent visits share one fetch.
+let victimCache=null;
+function victimRows(){
+  if(victimCache&&Date.now()<victimCache.until)return victimCache.request;
+  const entry={until:Infinity};
+  entry.request=api('/api/statistics/victims').then(rows=>{
+    const groups=new Map();
+    for(const r of rows){
+      const key=JSON.stringify([r.area,r.category_name]);
+      if(!groups.has(key))groups.set(key,{area:r.area,category_name:r.category_name,total:0,age:Array(7).fill(0),sex:[0,0,0]});
+      const item=groups.get(key),n=Number(r.n);
+      item.total+=n;
+      item.age[Number(r.age_band)]+=n;
+      item.sex[r.sex_group==='M'?0:r.sex_group==='F'?1:2]+=n;
+    }
+    entry.until=Date.now()+300000;
+    return [...groups.values()];
+  }).catch(error=>{
+    if(victimCache===entry)victimCache=null;
+    throw error;
+  });
+  victimCache=entry;
+  return entry.request;
+}
 async function renderVictims(){
   pageHead('受害人分析','2020–2024 年 LAPD 匿名记录，每案计一条，不能据此统计独立人数。LASD 未提供受害人字段。','公共统计');
   const target=el('div',{},el('p',{class:'loading'},'正在读取受害人汇总…'));
   $('#content').replaceChildren(target);
-  const rows=await api('/api/statistics/victims');
+  const rows=await victimRows();
+  if(!target.isConnected)return;
   const ages=['未知','1–17 岁','18–24 岁','25–34 岁','35–44 岁','45–59 岁','60 岁及以上'];
   const sexes=['男','女','未知或其他'];
   const columns=(labels,key)=>labels.map((label,i)=>[key==='sex'?'性别 · '+label:label,r=>fmt(r[key][i])]);
@@ -737,21 +765,25 @@ async function renderVictims(){
   const area=selector('全部辖区','area'),category=selector('全部犯罪大类','category_name');
   const body=el('div');
   function draw(){
-    const selected=rows.filter(r=>(!area.value||area.value===r.area)&&(!category.value||category.value===r.category_name));
-    const group=key=>{
-      const groups=new Map();
-      for(const r of selected){
-        const name=r[key]||'合计';
-        if(!groups.has(name))groups.set(name,{name,total:0,age:ages.map(()=>0),sex:[0,0,0]});
-        const item=groups.get(name),n=Number(r.n);
-        item.total+=n;
-        item.age[Number(r.age_band)]+=n;
-        item.sex[r.sex_group==='M'?0:r.sex_group==='F'?1:2]+=n;
+    const groups={area:new Map(),category_name:new Map()};
+    const make=name=>({name,total:0,age:ages.map(()=>0),sex:sexes.map(()=>0)});
+    const all=make('合计');
+    function add(item,row){
+      item.total+=row.total;
+      row.age.forEach((n,i)=>item.age[i]+=n);
+      row.sex.forEach((n,i)=>item.sex[i]+=n);
+    }
+    for(const row of rows){
+      if(area.value&&area.value!==row.area||category.value&&category.value!==row.category_name)continue;
+      add(all,row);
+      for(const key of ['area','category_name']){
+        const map=groups[key],name=row[key];
+        if(!map.has(name))map.set(name,make(name));
+        add(map.get(name),row);
       }
-      return [...groups.values()].sort((a,b)=>b.total-a.total);
-    };
-    const [all]=group(null);
-    if(!all){body.replaceChildren(el('p',{class:'empty'},'当前条件下没有记录'));return;}
+    }
+    const group=key=>[...groups[key].values()].sort((a,b)=>b.total-a.total);
+    if(!all.total){body.replaceChildren(el('p',{class:'empty'},'当前条件下没有记录'));return;}
     function distribution(labels,values){
       const entries=labels.map((label,i)=>({label,n:values[i]}));
       return el('div',{},shareChart(labels===ages?'年龄段占比':'性别占比',entries),table([['分组','label'],['记录数',r=>fmt(r.n)],['占比',r=>(100*r.n/all.total).toFixed(2)+'%'],['分布',r=>el('progress',{max:all.total,value:r.n,'aria-label':r.label})]],
