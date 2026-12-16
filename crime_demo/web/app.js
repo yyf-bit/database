@@ -407,6 +407,7 @@ function heatPanel(){
 }
 
 async function renderStatistics(){
+  const detailed=can('case.read');
   pageHead('公共安全统计','按案件发生时间汇总全库记录。结案数仅反映系统内办理状态，不能用于推算真实破案率。','公开信息');
   const rows=await api('/api/statistics');
   const reports=await api('/api/statistics/districts');
@@ -463,7 +464,7 @@ async function renderStatistics(){
   }
   function drawPage(page=1){
     const shown=groups.filter(r=>(!source.value||source.value===r.source_code)&&(!category.value||category.value===r.category_code)&&(!area.value||area.value===r.source_code+' / '+r.area_name));
-    shown.sort((a,b)=>(order.value==='asc'?1:-1)*(a.total_cases-b.total_cases)||a.source_code.localeCompare(b.source_code)||a.area_name.localeCompare(b.area_name)||a.case_type.localeCompare(b.case_type));
+    shown.sort((a,b)=>(order.value==='asc'?1:-1)*(a.total_cases-b.total_cases)||a.source_code.localeCompare(b.source_code)||a.area_name.localeCompare(b.area_name)||(a.case_type||a.category_name).localeCompare(b.case_type||b.category_name));
     const pages=Math.max(1,Math.ceil(shown.length/50));
     const prev=button('上一页',()=>drawPage(page-1)),next=button('下一页',()=>drawPage(page+1));
     prev.disabled=page<=1;next.disabled=page>=pages;
@@ -472,14 +473,14 @@ async function renderStatistics(){
     jump.onkeydown=e=>{if(e.key==='Enter')go();};
     const summary=el('p',{class:'note'},month.value+' · 匹配 '+fmt(sumCases(shown))+' 件 · '+fmt(shown.length)+' 组 · LAPD '+fmt(sumCases(shown,'LAPD'))+' 件 · LASD '+fmt(sumCases(shown,'LASD'))+' 件');
     details.replaceChildren(summary,el('div',{class:'toolbar'},prev,'第 '+page+' / '+pages+' 页',next,jump,button('跳转',go)),
-      table([['来源','source_code'],['辖区','area_name','wrap'],['犯罪大类','category_name'],['完整类型描述','case_type','wrap'],['案件数量',r=>fmt(r.total_cases)],['系统已结案','closed_cases']],shown.slice((page-1)*50,page*50),'当前筛选条件下暂无案件，请更换条件。'));
+      table([['来源','source_code'],['辖区','area_name','wrap'],['犯罪大类','category_name'],...(detailed?[['完整类型描述','case_type','wrap']]:[]),['案件数量',r=>fmt(r.total_cases)],['系统已结案','closed_cases']],shown.slice((page-1)*50,page*50),'当前筛选条件下暂无案件，请更换条件。'));
   }
   async function loadDetails(){
     const id=++serial;
     details.replaceChildren(el('p',{class:'note'},'读取中…'));
     for(const ctrl of [area,category,source,order])ctrl.disabled=true;
     try{
-      const result=await api('/api/statistics/month-groups?month='+encodeURIComponent(month.value));
+      const result=await api((detailed?'/api/staff/month-groups':'/api/statistics/month-groups')+'?month='+encodeURIComponent(month.value));
       if(id!==serial)return;
       groups=result;
       const cats=new Map(groups.map(r=>[r.category_code,r.category_code+' · '+r.category_name]));
@@ -497,7 +498,7 @@ async function renderStatistics(){
   $('#content').replaceChildren(sourceCards(rows,districts.length),
     panel('案件来源与年度变化','统计全部月份。2024 年 LAPD 数据覆盖不完整，年度总量不宜直接比较。',
       el('div',{class:'source-charts'},shareChart('案件来源占比',['LAPD','LASD'].map(label=>({label,n:sumCases(rows,label)}))),annualComparison(rows,years))),
-    button('查看公共安全年度回顾',()=>enter('annual'),'primary'),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细','按来源、辖区和原始类型汇总，每页 50 组。合计覆盖所有匹配页。',details,[year,month,source,category,area,order,reset]));
+    button('查看公共安全年度回顾',()=>enter('annual'),'primary'),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细',detailed?'按来源、辖区和原始类型汇总。':'按来源、辖区和犯罪大类汇总。',details,[year,month,source,category,area,order,reset]));
   await loadDetails();
 }
 function annualCloud(words,total){
@@ -777,8 +778,9 @@ function deleteCase(r){
 }
 
 async function renderCategories(){
-  pageHead('犯罪分类','按来源主描述统计，每条来源案件计一次。分类为项目分析口径，C18 表示原文不足以判定。','犯罪性质 / 犯罪大类 / 具体描述');
-  const all=await api('/api/categories');
+  const detailed=can('case.read');
+  pageHead('犯罪分类','按来源主描述统计，每条来源案件计一次。分类为项目分析口径，C18 表示原文不足以判定。',detailed?'犯罪性质 / 犯罪大类 / 具体描述':'犯罪性质 / 犯罪大类');
+  const all=await api(detailed?'/api/staff/categories':'/api/categories');
   const make=(label)=>el('select',{'aria-label':label});
   const source=make('来源'),year=make('发生年份'),nature=make('犯罪性质'),category=make('犯罪大类');
   function options(ctrl,label,items){
@@ -818,10 +820,11 @@ async function renderCategories(){
       }
     }
     const total=sumCases(rows),sorted=[...groups.values()].sort((a,b)=>b.n-a.n);
-    cards.replaceChildren(summary([['匹配案件',fmt(total),'按发生年份'],['犯罪大类',groups.size,'含匹配的待分类项'],['具体描述',labels.size,'按来源和代码区分'],['待复核',fmt(groups.get('C18')?.n||0),'已计入匹配案件']]));
+    cards.replaceChildren(summary([['匹配案件',fmt(total),'按发生年份'],['犯罪大类',groups.size,'含匹配的待分类项'],detailed?['具体描述',labels.size,'按来源和代码区分']:['犯罪性质',new Set(rows.map(r=>r.nature)).size,'匹配的性质种类'],['待复核',fmt(groups.get('C18')?.n||0),'已计入匹配案件']]));
     bars.replaceChildren(categoryShare(sorted),...sorted.map(r=>el('button',{type:'button',class:'category-row',onclick:()=>{category.value=category.value?'':r.category_code;draw();}},
       el('span',{},r.category_code+' '+r.category_name),el('meter',{min:0,max:sorted[0].n,value:r.n,'aria-label':r.category_name}),el('strong',{},fmt(r.n)),el('span',{},(100*r.n/total).toFixed(2)+'%'))));
     if(!total)bars.append('没有匹配的记录，请调整筛选条件。');
+    if(!detailed)return;
     const list=[...labels.values()].sort((a,b)=>b.n-a.n);
     function show(page){
       const cols=[['性质','nature'],['大类','category_name'],['来源','source_code'],['代码','source_crime_code'],['完整描述',r=>can('source.read')?button(r.source_crime_desc,()=>inspect(r,1),'record-link'):r.source_crime_desc,'wrap'],['案件数',r=>fmt(r.n)]];
@@ -836,7 +839,7 @@ async function renderCategories(){
   for(const e of [year,source,category])e.onchange=draw;
   nature.onchange=()=>{category.value='';populate();draw();};
   filter.oninput=draw;
-  $('#content').replaceChildren(el('div',{class:'toolbar category-filters'},source,year,nature,category,filter,reset),cards,panel('大类分布','点击大类查看详细描述，再次点击返回。占比以当前匹配案件为基数。',bars),events,details);
+  $('#content').replaceChildren(el('div',{class:'toolbar category-filters'},source,year,nature,category,detailed?filter:null,reset),cards,panel('大类分布',detailed?'点击大类查看详细描述，再次点击返回。':'点击大类筛选统计，再次点击返回。',bars),...(detailed?[events,details]:[]));
   draw();
 }
 

@@ -150,8 +150,8 @@ Response handle(const Request&r){
     if(r.path.rfind("/api/",0)!=0)throw Error(404,"页面不存在");
     static const std::set<std::string> publicPaths={
         "/api/statistics","/api/statistics/victims","/api/statistics/status","/api/statistics/districts",
-        "/api/statistics/month-groups","/api/statistics/details","/api/statistics/overview","/api/statistics/sources",
-        "/api/statistics/yearly","/api/statistics/types","/api/categories"};
+        "/api/statistics/month-groups","/api/statistics/overview","/api/statistics/sources",
+        "/api/statistics/yearly","/api/categories"};
     const bool aggregate=r.method=="GET" && publicPaths.count(r.path);
     std::shared_ptr<Session> s;
     if(aggregate){
@@ -256,19 +256,21 @@ Response handle(const Request&r){
             return {200,json(db.select("SELECT case_year,source_code,total_cases,closed_cases FROM v_stat_yearly ORDER BY case_year DESC,source_code"))};
         }
         if(r.path=="/api/statistics/types"){
-            require(p,"public.read");
+            require(p,"case.read");
             return {200,json(db.select("SELECT case_type,total_cases,closed_cases FROM v_stat_crime_type ORDER BY total_cases DESC,case_type"))};
         }
-        if(r.path=="/api/statistics/month-groups"){
+        if(r.path=="/api/statistics/month-groups"||r.path=="/api/staff/month-groups"){
             require(p,"public.read");
             auto m=field(r.query,"month",7);
             if(m.size()!=7||m[4]!='-'||m.substr(0,4).find_first_not_of("0123456789")!=std::string::npos||
                m.substr(5).find_first_not_of("0123456789")!=std::string::npos||m.substr(5)<"01"||m.substr(5)>"12")
                 throw Error(400,"月份无效");
+            if(aggregate)return {200,json(db.select("SELECT case_month,source_code,area_name,category_code,category_name,SUM(total_cases) total_cases,SUM(closed_cases) closed_cases FROM v_public_month_groups WHERE case_month='"+m+"' GROUP BY case_month,source_code,area_name,category_code,category_name"))};
+            require(p,"case.read");
             return {200,json(db.select("SELECT * FROM v_public_month_groups WHERE case_month='"+m+"'"))};
         }
         if(r.path=="/api/statistics/details"){
-            require(p,"public.read");
+            require(p,"case.read");
             auto m=field(r.query,"month",7);
             if(m.size()!=7||m[4]!='-'||m.find_first_not_of("0123456789-")!=std::string::npos)throw Error(400,"月份无效");
             auto offset=std::to_string((std::stoull(integer(r.query,"page"))-1)*50);
@@ -278,6 +280,11 @@ Response handle(const Request&r){
         if(r.path=="/api/accounts"){require(p,"account.manage");return {200,json(db.select("SELECT user_id,user_name,account_status,GROUP_CONCAT(DISTINCT role_code ORDER BY role_code SEPARATOR ',') AS roles FROM v_user_permissions GROUP BY user_id,user_name,account_status ORDER BY user_id"))};}
         if(r.path=="/api/audit"){require(p,"audit.read");return {200,json(db.select("SELECT log_id,user_name,operation_type,target_table,target_id,operation_desc,operated_at FROM v_audit_log ORDER BY log_id DESC LIMIT 100"))};}
         if(r.path=="/api/categories"){
+            require(p,"public.read");
+            return {200,json(db.select("SELECT source_code,case_year,nature,category_code,category_name,SUM(total_cases) total_cases FROM v_category_stats GROUP BY source_code,case_year,nature,category_code,category_name"))};
+        }
+        if(r.path=="/api/staff/categories"){
+            require(p,"case.read");
             require(p,"public.read");
             return {200,json(db.select("SELECT * FROM v_category_stats ORDER BY category_code,mapping_id,case_year"))};
         }
