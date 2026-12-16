@@ -820,10 +820,33 @@ async function renderCategories(){
       }
     }
     const total=sumCases(rows),sorted=[...groups.values()].sort((a,b)=>b.n-a.n);
-    cards.replaceChildren(summary([['匹配案件',fmt(total),'按发生年份'],['犯罪大类',groups.size,'含匹配的待分类项'],detailed?['具体描述',labels.size,'按来源和代码区分']:['犯罪性质',new Set(rows.map(r=>r.nature)).size,'匹配的性质种类'],['待复核',fmt(groups.get('C18')?.n||0),'已计入匹配案件']]));
+    const natures=[...new Set(rows.map(r=>r.nature))];
+    const natureCard=['犯罪性质',natures.length===1?natures[0]:natures.length,natures.length===1?'当前匹配性质':'匹配的性质种类'];
+    if(sorted.length===1&&total){
+      const item=sorted[0];
+      const base=sumCases(all.filter(r=>(!source.value||r.source_code===source.value)&&(!year.value||r.case_year===year.value)));
+      const scope=(year.value||'全部年份')+' · '+(source.value||'全部来源');
+      const share=100*total/base;
+      cards.replaceChildren(summary([
+        ['匹配案件',fmt(total),scope],
+        ['犯罪大类',item.category_name,item.category_code],
+        natureCard,
+        ['匹配案件占比',share<0.01?'<0.01%':share.toFixed(2)+'%','同期所选来源共 '+fmt(base)+' 起']
+      ]));
+      const back=button(category.value?'返回全部大类':'重置分类筛选',()=>{
+        if(!category.value){nature.value='';filter.value='';populate();}
+        category.value='';draw();
+      });
+      bars.replaceChildren(back);
+      if(base>total)bars.append(shareChart(scope+' · 全部案件构成',[
+        {label:q?'匹配案件':item.category_name,n:total},{label:'其余案件',n:base-total}
+      ]));
+    }else{
+    cards.replaceChildren(summary([['匹配案件',fmt(total),'按发生年份'],['犯罪大类',groups.size,'含匹配的待分类项'],detailed?['具体描述',labels.size,'按来源和代码区分']:natureCard,['待复核',fmt(groups.get('C18')?.n||0),'已计入匹配案件']]));
     bars.replaceChildren(categoryShare(sorted),...sorted.map(r=>el('button',{type:'button',class:'category-row',onclick:()=>{category.value=category.value?'':r.category_code;draw();}},
       el('span',{},r.category_code+' '+r.category_name),el('meter',{min:0,max:sorted[0].n,value:r.n,'aria-label':r.category_name}),el('strong',{},fmt(r.n)),el('span',{},(100*r.n/total).toFixed(2)+'%'))));
     if(!total)bars.append('没有匹配的记录，请调整筛选条件。');
+    }
     if(!detailed)return;
     const list=[...labels.values()].sort((a,b)=>b.n-a.n);
     function show(page){
@@ -839,7 +862,7 @@ async function renderCategories(){
   for(const e of [year,source,category])e.onchange=draw;
   nature.onchange=()=>{category.value='';populate();draw();};
   filter.oninput=draw;
-  $('#content').replaceChildren(el('div',{class:'toolbar category-filters'},source,year,nature,category,detailed?filter:null,reset),cards,panel('大类分布',detailed?'点击大类查看详细描述，再次点击返回。':'点击大类筛选统计，再次点击返回。',bars),...(detailed?[events,details]:[]));
+  $('#content').replaceChildren(el('div',{class:'toolbar category-filters'},source,year,nature,category,detailed?filter:null,reset),cards,panel('大类分布','选择大类后，可查看匹配案件占同期所选来源全部案件的比例。',bars),...(detailed?[events,details]:[]));
   draw();
 }
 
