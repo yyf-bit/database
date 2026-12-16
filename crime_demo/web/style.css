@@ -117,3 +117,24 @@
 .year-bars>div:is(:focus,:hover):after{content:attr(aria-label);position:absolute;top:0;background:#132b46;color:white;padding:6px;border-radius:6px;white-space:nowrap;z-index:1}
 .year-bars>div:nth-child(-n+3):after{left:0}
 .year-bars>div:nth-last-child(-n+3):after{right:0}
+
+.source-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));align-items:center}
+.share-chart,.year-comparison{padding:clamp(14px,2vw,28px);min-width:0;color:#18334f;container-type:inline-size}
+.share-chart h4,.year-comparison h4{margin:0 0 18px;text-align:center;font-size:16px}
+.share-layout{display:flex;align-items:center;justify-content:center;gap:clamp(18px,5cqi,56px);flex-wrap:wrap}
+.share-ring{display:grid;place-items:center;width:clamp(152px,36cqi,206px);aspect-ratio:1;border-radius:50%;flex:none}
+.share-center{width:71%;aspect-ratio:1;border-radius:50%;background:white;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px;font-variant-numeric:tabular-nums}
+.share-center small{font-size:12px;color:#51657d;max-width:90%}
+.share-center strong{font-size:clamp(17px,4cqi,22px)}
+.share-key{flex:1 1 240px;max-width:470px;min-width:0}
+.share-key button{display:grid;grid-template-columns:10px minmax(0,1fr) auto 55px;align-items:center;width:100%;gap:9px;border:0;padding:9px 6px;background:transparent;color:#213a56;font-size:14px;text-align:right;font-weight:400;font-variant-numeric:tabular-nums;white-space:normal}
+.share-key button span:first-of-type{text-align:left;overflow-wrap:anywhere}
+.share-key button:is(:hover,:focus-visible){background:#eff5fc}
+.share-key i,.source-key span:before{display:inline-block;width:10px;height:10px;border-radius:3px}
+.source-key{display:flex;justify-content:center;gap:24px;font-size:13px}
+.source-key span:before{content:'';margin-right:6px}
+.source-key span:first-child:before,.source-track span:first-child{background:#2456ba}
+.source-key span:last-child:before,.source-track span:last-child{background:#078575}
+.source-line{display:grid;grid-template-columns:42px 1fr 74px;align-items:center;gap:9px;margin:16px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.source-line strong{text-align:right}
+.source-track{display:flex;height:16px;border-radius:5px;overflow:hidden;background:#eef3fa}

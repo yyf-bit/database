@@ -98,3 +98,9 @@ database/app/report_digest.sql 已部署，crime_demo/src/main.cpp 已编译。�
 报告改版提交 161271f。后续可验证报告生成和本人移除流程。
 年度回顾分区。已核对公共汇总和个人报告快照。计划公共区展示按年、来源筛选的排行和趋势，工作人员报告用原有范围内的统计生成文字，保留历史管理。
 已更新 crime_demo/web/app.js 与 style.css，同步 bin/web。公共年度回顾按来源和年份展示，内部报告改用文字摘要。未做浏览器验证。
+年度回顾提交 3b90839。后续可浏览器确认公众入口和内部文字报告。
+推送断点：161271f、3b90839 已本地提交，GitHub HTTPS 连接重置及超时，无法确认远端。增量备份 crime_demo/build/main-3b90839.bundle。恢复网络后 git push origin main 并以 git ls-remote origin refs/heads/main 核对 3b90839。
+再次推送未成功，ls-remote 查得 main 在 c2adfa3，随后连接 443 超时。待网络恢复重推至 3b90839。
+2026-12-16 已成功推送 161271f 和 3b90839 到 yyf-bit/database，ls-remote 确认 main 与本地 HEAD 同为 3b90839bf1e65fdb3e98640e79f128a631a2443a。此同步记录仅保留在本地。
+2026-12-16 统计可视化。已核对来源、年度、分类、受害人、辖区统计及运行目录。计划复用现有汇总绘制占比环图和年度堆叠条形图，保留表格和筛选，随后同步部署。
+已更新 crime_demo/web/app.js、style.css 并同步 bin/web。来源、年度及筛选后的犯罪大类、受害人年龄和性别使用环图，年度来源使用堆叠条形图。未做浏览器实测。
