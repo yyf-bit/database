@@ -138,7 +138,7 @@ Response handle(const Request&r){
     if(r.method=="GET"&&r.path=="/api/health")return {200,"{\"ok\":true,\"backend\":\"C++17\"}"};
     if(r.method=="POST"&&r.path=="/api/login"){
         auto f=parseForm(r.body);auto user=field(f,"username",32),password=field(f,"password",255);
-        if(user=="public_demo"||user=="root"||!std::all_of(user.begin(),user.end(),[](unsigned char c){return std::isalnum(c)||c=='_';}))throw Error(401,"请使用课程演示账号登录");
+        if(user=="public_demo"||user=="root"||!std::all_of(user.begin(),user.end(),[](unsigned char c){return std::isalnum(c)||c=='_';}))throw Error(401,"请使用工作人员账号登录");
         {std::lock_guard<std::mutex>lock(attemptsMutex);auto&a=attempts[user];if(Clock::now()-a.since>std::chrono::minutes(1))a=Attempt{};if(a.count>=8)throw Error(429,"尝试次数过多，请一分钟后重试");a.count++;}
         auto s=std::make_shared<Session>();s->user=user;s->db=std::make_unique<Database>(user,password);auto p=profile(*s->db);
         if(p.empty()||value(p[0],"account_status")!="active")throw Error(403,"该业务账号已停用或未配置权限");
@@ -358,7 +358,7 @@ int main(int argc,char**argv){
         BOOL exclusive=TRUE;setsockopt(listener,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<const char*>(&exclusive),sizeof exclusive);
         sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(static_cast<u_short>(port));inet_pton(AF_INET,"127.0.0.1",&address.sin_addr);
         if(bind(listener,reinterpret_cast<sockaddr*>(&address),sizeof address)==SOCKET_ERROR||listen(listener,SOMAXCONN)==SOCKET_ERROR){closesocket(listener);throw std::runtime_error("端口被占用或监听权限不足，请更换端口");}
-        std::cout<<"城市犯罪事件管理演示\n访问 http://127.0.0.1:"<<port<<"\n数据库：127.0.0.1:3306 / crime_management\n关闭窗口或按Ctrl+C停止。\n"<<std::flush;
+        std::cout<<"城市犯罪事件管理系统\n访问 http://127.0.0.1:"<<port<<"\n数据库：127.0.0.1:3306 / crime_management\n关闭窗口或按Ctrl+C停止。\n"<<std::flush;
         for(;;){SOCKET fd=accept(listener,nullptr,nullptr);if(fd==INVALID_SOCKET)continue;if(workers.fetch_add(1)>=32){--workers;closesocket(fd);continue;}try{std::thread(worker,fd).detach();}catch(...){--workers;closesocket(fd);}}
     }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}
 }

@@ -15,11 +15,16 @@ function table(columns,rows,empty='暂无数据'){if(!rows.length)return el('div
 function button(text,action,cls='secondary small'){return el('button',{type:'button',class:cls,onclick:()=>Promise.resolve(action()).catch(e=>message(e.message))},text);}
 async function api(url,data){const aggregate=data===undefined && /^\/api\/(statistics|categories)(?:[/?]|$)/.test(url);
   // Public queries use an independent database account. Ignore its cookie changes.
-  const headers={};const options={credentials:aggregate?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!aggregate&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(result.error||'请求失败');}return result;}
+  const headers={};const options={credentials:aggregate?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!aggregate&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(displayAccount(result.error||'请求失败'));}return result;}
 function setProfile(data){
   const destination=data.profile.length?'工作台':'首页';
   $('#home-link').textContent=destination;
-  $('#go-home').setAttribute('aria-label','返回'+destination);state.profile=data.profile;state.csrf=data.csrf;state.permissions=new Set(data.profile.map(r=>r.permission_code).filter(Boolean));state.roles=[...new Set(data.profile.map(r=>r.role_code).filter(Boolean))];state.user=data.profile[0]?.user_name||'';state.userId=data.profile[0]?.user_id||'';$('#identity-role').textContent=state.roles.map(x=>roleNames[x]||x).join(' / ');$('#identity-user').textContent=state.user;}
+  $('#go-home').setAttribute('aria-label','返回'+destination);state.profile=data.profile;state.csrf=data.csrf;state.permissions=new Set(data.profile.map(r=>r.permission_code).filter(Boolean));state.roles=[...new Set(data.profile.map(r=>r.role_code).filter(Boolean))];state.user=data.profile[0]?.user_name||'';state.userId=data.profile[0]?.user_id||'';$('#identity-role').textContent=state.roles.map(x=>roleNames[x]||x).join(' / ');const name=displayAccount(state.user);
+  const roles=$('#identity-role');
+  if(name&&roles.textContent&&name.startsWith(roles.textContent)){
+    roles.textContent=name;
+    $('#identity-user').textContent='';
+  }else $('#identity-user').textContent=name;}
 function home(){
   if(state.user){
     state.page='';
@@ -32,6 +37,11 @@ function home(){
   if($('#modal').open)$('#modal').close();
 }
 const loginOptions=Array.from($('#username').options);
+const accountNames=new Map(loginOptions.map(option=>[option.value,option.textContent.trim()]));
+accountNames.set('public_demo','公众用户');
+function displayAccount(text){
+  return String(text??'').replace(/\b[a-z0-9_]+_demo\b/gi,id=>accountNames.get(id)||id.slice(0,-5));
+}
 function loginDialog(page){
   const select=$('#username');
   const previous=select.value;
@@ -643,14 +653,14 @@ async function renderReports(){
 }
 async function renderAccounts(){
   pageHead('账号与角色','管理业务账号的启停状态和角色配置。权限变化由数据库实时校验。','技术维护');
-  const rows=await api('/api/accounts');const body=table([['账号','user_name'],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
+  const rows=await api('/api/accounts');const body=table([['账号',r=>displayAccount(r.user_name)],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
   $('#content').replaceChildren(summary([['业务账号',rows.length,'包含维护身份'],['正常账号',rows.filter(r=>r.account_status==='active').length,'可以访问获授权功能'],['已停用',rows.filter(r=>r.account_status==='disable').length,'无法使用业务功能']]),panel('账号列表','停用和角色调整会实际保存，并自动写入操作审计。',body));
 }
-function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+r.user_name+'。'+(next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
-function changeRole(r){openModal('设置角色 · '+r.user_name,formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
+function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+displayAccount(r.user_name)+'。'+(next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
+function changeRole(r){openModal('设置角色 · '+displayAccount(r.user_name),formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
 async function renderAudit(){
   pageHead('操作审计','查询最近100条已提交的数据变更。记录由数据库触发器自动生成。','技术维护');
-  const rows=await api('/api/audit');const filter=el('input',{type:'search',placeholder:'搜索账号、对象或操作类型','aria-label':'搜索日志'});const list=el('div');const draw=()=>{const q=filter.value.trim().toLowerCase();list.replaceChildren(table([['时间','operated_at'],['操作账号','user_name'],['操作类型',r=>badge(r.operation_type)],['数据表','target_table'],['对象编号','target_id'],['摘要',r=>{try{const d=JSON.parse(r.operation_desc);return d.old_status?d.old_status+' → '+d.new_status:d.session_user||r.operation_desc;}catch{return r.operation_desc;}},'wrap']],rows.filter(r=>[r.user_name,r.target_table,r.operation_type].some(x=>(x||'').toLowerCase().includes(q)))));};filter.addEventListener('input',draw);draw();$('#content').replaceChildren(summary([['本次读取',rows.length,'最近100条'],['记录来源','数据库触发器','记录随业务事务提交'],['维护方式','只读','普通SQL拒绝修改或删除']]),panel('审计记录','事务回滚时，对应审计记录也一并回滚。',list,[filter]));
+  const rows=await api('/api/audit');const filter=el('input',{type:'search',placeholder:'搜索账号、对象或操作类型','aria-label':'搜索日志'});const list=el('div');const draw=()=>{const q=filter.value.trim().toLowerCase();list.replaceChildren(table([['时间','operated_at'],['操作账号',r=>displayAccount(r.user_name)],['操作类型',r=>badge(r.operation_type)],['数据表','target_table'],['对象编号','target_id'],['摘要',r=>{try{const d=JSON.parse(r.operation_desc);return d.old_status?d.old_status+' → '+d.new_status:displayAccount(d.session_user||r.operation_desc);}catch{return displayAccount(r.operation_desc);}},'wrap']],rows.filter(r=>[displayAccount(r.user_name),r.user_name,r.target_table,r.operation_type].some(x=>(x||'').toLowerCase().includes(q)))));};filter.addEventListener('input',draw);draw();$('#content').replaceChildren(summary([['本次读取',rows.length,'最近100条'],['记录来源','数据库触发器','记录随业务事务提交'],['维护方式','只读','普通SQL拒绝修改或删除']]),panel('审计记录','事务回滚时，对应审计记录也一并回滚。',list,[filter]));
 }
 
 $('#username').addEventListener('change',()=>{$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
@@ -763,13 +773,13 @@ function editCase(r){
     return api('/api/cases/update',{...data,case_id:r.case_id});
   }));
 }
-function dutyName(r){return state.duty.find(d=>d.region_code===r.region_code)?.police_name||r.police_name||'未配置';}
+function dutyName(r){return displayAccount(state.duty.find(d=>d.region_code===r.region_code)?.police_name||r.police_name||'未配置');}
 async function adjustDuty(){
   const rows=await api('/api/duty');
   const x=rows.find(d=>d.region_code==='LAPD'),y=rows.find(d=>d.region_code==='LASD');
   if(!x||!y)throw Error('区域负责人配置不完整');
   openModal('调整区域负责人',formShell([
-    field('区域分工','lapd_user_id','select',x.user_id,{items:[[x.user_id,x.police_name+' · LAPD / '+y.police_name+' · LASD'],[y.user_id,y.police_name+' · LAPD / '+x.police_name+' · LASD']]}),
+    field('区域分工','lapd_user_id','select',x.user_id,{items:[[x.user_id,displayAccount(x.police_name)+' · LAPD / '+displayAccount(y.police_name)+' · LASD'],[y.user_id,displayAccount(y.police_name)+' · LAPD / '+displayAccount(x.police_name)+' · LASD']]}),
     el('p',{class:'note'},'调整后两人的区域查看和办理权限同时切换。案件原始记录保持不变。')
   ],'保存分工',data=>api('/api/duty',data)));
 }

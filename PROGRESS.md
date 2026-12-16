@@ -110,3 +110,7 @@ database/app/report_digest.sql 已部署，crime_demo/src/main.cpp 已编译。�
 公共分类权限提交 a17f5ff。后续可对照访客和工作人员页面。
 2026-12-16 单类筛选。已定位分类页重复计数，改为名称和同年份、同来源全部案件占比，保留清除筛选。
 已更新 crime_demo/web/app.js 和 style.css 并同步 bin/web。未进行浏览器验证。
+单类展示提交 6349627。后续可查看 C04 筛选结果。
+2026-12-16 已推送 3 次提交到 yyf-bit/database main，Git 成功回执 3b90839..6349627。随后 ls-remote 两次查询连接重置或超时，未独立复核完整提交号。此回执仅本地保存。
+2026-12-16 清理可见 demo 和演示字样。已检查登录、身份栏、账号管理、审计和服务提示。仅调整显示，保留原始账号和操作记录。
+已更新 crime_demo/web/index.html、app.js 及 src/main.cpp，中文身份名称替代账号显示，编译并部署到 8088。未运行浏览器测试。
