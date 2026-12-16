@@ -196,14 +196,39 @@ function showSourceRecord(r){
 }
 async function renderSourceCases(){
   pageHead('多源案件查询','查询 LAPD、LASD 来源层映射到统一案件表的记录。','数据融合');
-  const rows=await api('/api/source-cases');
   const source=el('select',{},[['','全部来源'],['LAPD','LAPD'],['LASD','LASD']].map(([v,t])=>el('option',{value:v},t)));
   const year=el('select',{},[['','全部年份'],['2020','2020'],['2021','2021'],['2022','2022'],['2023','2023'],['2024','2024']].map(([v,t])=>el('option',{value:v},t)));
-  const search=el('input',{type:'search',placeholder:'案件号、状态、类型、区域或地址'});const list=el('div');
-  const draw=()=>{const q=search.value.trim().toLowerCase();const shown=rows.filter(r=>(!source.value||r.source_code===source.value)&&(!year.value||String(r.case_time||'').slice(0,4)===year.value)&&[r.source_case_no,r.source_status_cn,r.source_status_code,r.source_status_desc,r.nature,r.category_name,r.source_crime_code,r.case_type,r.source_area,r.address].some(v=>String(v||'').toLowerCase().includes(q)));list.replaceChildren(recordTable([['来源','source_code'],['来源案件号',recordLink],['来源状态',sourceStatus],['性质','nature'],['大类','category_name'],['代码','source_crime_code'],['完整描述','case_type','wrap'],['发生时间','case_time'],['来源区域','source_area'],['地址','address'],['报案时间','reported_time']],shown,'暂无匹配的来源案件。'));};
-  [source,year,search].forEach(x=>x.addEventListener(x.tagName==='INPUT'?'input':'change',draw));
+  const search=el('input',{type:'search',maxLength:80,placeholder:'案件号、状态、类型、区域或地址','aria-label':'来源案件关键词'});
+  const list=el('div'),cards=el('div');
   const stats=await api('/api/statistics');
-  $('#content').replaceChildren(sourceCards(stats),panel('来源案件列表','上方统计覆盖全部案件。下方筛选仅作用于最近500条记录。',list,[source,year,search]));draw();
+  let serial=0,timer;
+  async function load(page=1){
+    clearTimeout(timer);
+    const request=++serial;
+    const scoped=stats.filter(r=>!year.value||r.case_month.startsWith(year.value+'-'));
+    cards.replaceChildren(summary([
+      ['案件总数',fmt(sumCases(scoped)),(year.value||'全部年份')+' · 全部来源'],
+      ['LAPD',fmt(sumCases(scoped,'LAPD')),'洛杉矶市警察局'],
+      ['LASD',fmt(sumCases(scoped,'LASD')),'洛杉矶县警长局']]));
+    list.replaceChildren(el('div',{class:'loading'},'正在查询来源案件…'));
+    try{
+      const params=new URLSearchParams({year:year.value,source:source.value,q:search.value.trim(),page});
+      const rows=await api('/api/source-cases?'+params);
+      if(request!==serial)return;
+      const prev=button('上一页',()=>load(page-1)),next=button('下一页',()=>load(page+1));
+      prev.disabled=page<=1;next.disabled=rows.length<=50;
+      list.replaceChildren(el('div',{class:'toolbar'},prev,'第 '+page+' 页',next),
+        recordTable([['来源','source_code'],['来源案件号',recordLink],['来源状态',sourceStatus],['性质','nature'],['大类','category_name'],['代码','source_crime_code'],['完整描述','case_type','wrap'],['发生时间','case_time'],['来源区域','source_area'],['地址','address'],['报案时间','reported_time']],rows.slice(0,50),'暂无匹配的来源案件。'));
+    }catch(e){
+      if(request===serial)list.replaceChildren(el('p',{class:'note'},e.message),button('重试',()=>load(page)));
+    }
+  }
+  year.onchange=source.onchange=()=>load();
+  search.oninput=()=>{clearTimeout(timer);serial++;timer=setTimeout(()=>load(),500);};
+  search.onkeydown=e=>{if(e.key==='Enter')load();};
+  const reset=button('重置',()=>{year.value=source.value=search.value='';load();});
+  $('#content').replaceChildren(cards,panel('来源案件列表','上方统计随年份变化。来源与关键词筛选下方列表，按案发时间倒序，每页 50 条。',list,[source,year,search,reset]));
+  await load();
 }
 const fmt=n=>Number(n).toLocaleString('zh-CN');
 function sumCases(rows,code){

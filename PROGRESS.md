@@ -114,3 +114,7 @@ database/app/report_digest.sql 已部署，crime_demo/src/main.cpp 已编译。�
 2026-12-16 已推送 3 次提交到 yyf-bit/database main，Git 成功回执 3b90839..6349627。随后 ls-remote 两次查询连接重置或超时，未独立复核完整提交号。此回执仅本地保存。
 2026-12-16 清理可见 demo 和演示字样。已检查登录、身份栏、账号管理、审计和服务提示。仅调整显示，保留原始账号和操作记录。
 已更新 crime_demo/web/index.html、app.js 及 src/main.cpp，中文身份名称替代账号显示，编译并部署到 8088。未运行浏览器测试。
+显示调整提交 76ed789。后续可核对登录与审计页面。
+2026-12-16 多源查询。已查 stat_yearly 五年双来源均有数据，2021 共 353246 起。原接口先限制最近500条。计划按时间索引和事件ID稳定分页，来源及关键词先筛选，再同步前后端。
+database/app/source_search.sql 已部署，crime_demo/src/main.cpp 已编译，web/app.js 改为服务端筛选分页和年度统计。
+已同步运行文件并启动 8088。未运行浏览器测试。

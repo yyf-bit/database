@@ -300,7 +300,29 @@ Response handle(const Request&r){
             auto offset=std::to_string((std::stoull(integer(r.query,"page"))-1)*50);
             return {200,json(db.select("SELECT * FROM v_category_events"+filter+" ORDER BY event_at DESC,source_event_id DESC LIMIT 51 OFFSET "+offset))};
         }
-        if(r.path=="/api/source-cases"){require(p,"source.read");return {200,json(db.select("SELECT source_code,source_case_no,case_type,case_time,source_area,address,reported_time,source_crime_code,part_category,nature,category_code,category_name,source_status_code,source_status_desc,source_status_cn FROM v_source_classified ORDER BY case_time DESC LIMIT 500"))};}
+        if(r.path=="/api/source-cases"){
+            require(p,"source.read");
+            auto year=integer(r.query,"year",false),source=field(r.query,"source",4,false);
+            auto q=field(r.query,"q",320,false),page=integer(r.query,"page",false);
+            if(!year.empty()&&(year.size()!=4||year<"2020"||year>"2024"))throw Error(400,"年份无效");
+            if(!source.empty()&&source!="LAPD"&&source!="LASD")throw Error(400,"来源无效");
+            auto start=year.empty()?"2020":year;
+            auto end=year.empty()?"2025":std::to_string(std::stoi(year)+1);
+            std::string where=" WHERE case_time>='"+start+"-01-01' AND case_time<'"+end+"-01-01'";
+            if(!source.empty())where+=" AND source_code='"+source+"'";
+            if(!q.empty()){
+                const char* hex="0123456789abcdef";
+                std::string bytes;
+                for(unsigned char x:q){bytes+=hex[x>>4];bytes+=hex[x&15];}
+                where+=" AND LOCATE(CONVERT(0x"+bytes+" USING utf8mb4) COLLATE utf8mb4_0900_ai_ci,"
+                       "CONCAT_WS(CHAR(10),source_case_no,source_status_cn,source_status_code,source_status_desc,"
+                       "nature,category_name,source_crime_code,case_type,source_area,address))>0";
+            }
+            auto number=page.empty()?1ULL:std::stoull(page);
+            if(number<1||number>100000)throw Error(400,"页码无效");
+            return {200,json(db.select("SELECT * FROM v_source_search"+where+
+                " ORDER BY case_time DESC,source_event_id DESC LIMIT 51 OFFSET "+std::to_string((number-1)*50)))};
+        }
         throw Error(404,"接口不存在");
     }
     auto f=parseForm(r.body);
