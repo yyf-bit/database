@@ -684,57 +684,62 @@ async function renderAccounts(){
 function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+displayAccount(r.user_name)+'。'+(r.user_name==='public_demo'?(next==='disable'?'停用后，未登录访客将无法查询公开统计，工作人员仍可按权限查看。':'启用后，未登录访客可再次查询公开统计。'):next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
 function changeRole(r){openModal('设置角色 · '+displayAccount(r.user_name),formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
 async function renderAudit(){
-  pageHead('操作审计','查看工作人员登录、会话变化和数据库操作。时间按服务器本地时间显示。','技术维护');
+  pageHead('操作审计','查看工作人员的业务操作、登录会话和数据库变更。时间按服务器本地时间显示。','技术维护');
   const target=el('div'),cards=el('div'),list=el('div');
-  const kind=el('select',{'aria-label':'日志类别'},el('option',{value:'auth'},'登录与会话'),el('option',{value:'data'},'数据库操作'));
+  const kind=el('select',{'aria-label':'日志类别'},el('option',{value:'activity'},'业务操作'),el('option',{value:'auth'},'登录与会话'),el('option',{value:'data'},'数据库操作'));
   const filter=el('input',{type:'search',placeholder:'搜索账号、操作或对象','aria-label':'搜索日志'});
   const event=el('select',{'aria-label':'事件类型'});
   const from=el('input',{type:'date','aria-label':'开始日期'}),to=el('input',{type:'date','aria-label':'结束日期'});
+  const outcome=el('select',{'aria-label':'操作结果'},el('option',{value:''},'全部结果'),
+    ['成功','失败','拒绝'].map(name=>el('option',{value:name},name)));
   let rows=[],serial=0;
   const summaryText=r=>{
-    if(kind.value==='auth')return r.operation_desc;
+    if(kind.value!=='data')return r.operation_desc;
     try{
       const d=JSON.parse(r.operation_desc);
       return d.old_status?d.old_status+' → '+d.new_status:displayAccount(d.session_user||r.operation_desc);
     }catch{return displayAccount(r.operation_desc);}
   };
   function draw(page=1){
-    const auth=kind.value==='auth',q=filter.value.trim().toLowerCase();
+    const auth=kind.value==='auth',activity=kind.value==='activity',q=filter.value.trim().toLowerCase();
     const matches=rows.filter(r=>{
       const day=r.operated_at.slice(0,10);
-      return (!from.value||day>=from.value)&&(!to.value||day<=to.value)&&
+      return (!activity||!outcome.value||r.operation_desc.startsWith(outcome.value))&&(!from.value||day>=from.value)&&(!to.value||day<=to.value)&&
         (!event.value||event.value===r.operation_type)&&
         (!q||[displayAccount(r.user_name),r.target_table,r.target_id,r.operation_type,summaryText(r)].some(x=>String(x||'').toLowerCase().includes(q)));
     });
     const count=(...types)=>matches.filter(r=>types.includes(r.operation_type)).length;
+    const resultCount=name=>matches.filter(r=>r.operation_desc.startsWith(name)).length;
     cards.replaceChildren(summary([['匹配记录',matches.length,'本次读取 '+rows.length+' 条'],
-      ...(auth?[['登录成功',count('登录成功'),'次'],['失败或受限',count('登录失败','登录受限'),'次'],['会话结束',count('主动退出','会话过期','会话失效'),'次']]:
+      ...(activity?[['操作成功',resultCount('成功'),'次'],['操作失败',resultCount('失败'),'次'],['访问被拒绝',resultCount('拒绝'),'次']]:
+      auth?[['登录成功',count('登录成功'),'次'],['失败或受限',count('登录失败','登录受限'),'次'],['会话结束',count('主动退出','会话过期','会话失效'),'次']]:
       [['新增',count('INSERT'),'次'],['修改',count('UPDATE'),'次'],['删除',count('DELETE'),'次']])]));
     const prev=button('上一页',()=>draw(page-1)),next=button('下一页',()=>draw(page+1));
     const pages=Math.max(1,Math.ceil(matches.length/25));
     prev.disabled=page===1;next.disabled=page>=pages;
-    list.replaceChildren(el('p',{class:'note'},auth?'最近 1,000 条认证事件 · 从本次升级后开始记录':'最近 100 条已提交的数据库变更'),
+    list.replaceChildren(el('p',{class:'note'},activity?'最近 1,000 条工作人员请求 · 按接口记录，同一页面可能发起多次查询。耗时为服务端处理时间。':auth?'最近 1,000 条认证事件 · 从本次升级后开始记录':'最近 100 条已提交的数据库变更'),
       table([['时间','operated_at'],['账号',r=>displayAccount(r.user_name)],['事件',r=>badge(r.operation_type)],
-        ...(auth?[]:[['数据表','target_table'],['对象编号','target_id']]),['摘要',summaryText,'wrap']],
+        ...(kind.value!=='data'?[]:[['数据表','target_table'],['对象编号','target_id']]),[activity?'结果与耗时':'摘要',summaryText,'wrap']],
         matches.slice((page-1)*25,page*25),from.value>to.value&&to.value?'开始日期不能晚于结束日期':'暂无匹配记录'),
       el('div',{class:'toolbar'},prev,page+' / '+pages,next));
   }
   async function load(){
     const id=++serial;
+    outcome.hidden=kind.value!=='activity';
     rows=[];cards.replaceChildren();list.replaceChildren('正在读取日志…');
     event.replaceChildren(el('option',{value:''},'全部事件'));
     try{
-      const result=await api(kind.value==='auth'?'/api/audit?kind=auth':'/api/audit');
+      const result=await api(kind.value==='data'?'/api/audit':'/api/audit?kind='+kind.value);
       if(id!==serial)return;
       rows=result;
       for(const v of new Set(rows.map(r=>r.operation_type)))event.append(el('option',{value:v},v));
       draw();
     }catch(e){if(id===serial)list.replaceChildren(e.message,button('重试',load));}
   }
-  kind.onchange=load;
-  filter.oninput=event.onchange=from.onchange=to.onchange=()=>draw();
-  const reset=button('重置',()=>{filter.value=event.value=from.value=to.value='';draw();});
-  target.append(cards,panel('审计记录','按日期范围、事件和账号筛选。',list,[kind,event,from,'至',to,filter,reset]));
+  kind.onchange=()=>{outcome.value='';load();};
+  filter.oninput=outcome.onchange=event.onchange=from.onchange=to.onchange=()=>draw();
+  const reset=button('重置',()=>{filter.value=outcome.value=event.value=from.value=to.value='';draw();});
+  target.append(cards,panel('审计记录','按日期范围、事件和账号筛选。',list,[kind,event,outcome,from,'至',to,filter,reset]));
   $('#content').replaceChildren(target);
   await load();
 }

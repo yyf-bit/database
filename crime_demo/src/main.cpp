@@ -118,22 +118,28 @@ Request readRequest(SOCKET fd){
 }
 // Failed sign-ins may have no database connection.
 std::mutex auditMutex;
-bool auditWriteFailed=false;
-void recordAuth(const std::string& user,const char* event,const char* result){
+bool auditWriteFailed[2]={};
+const wchar_t* auditFile(bool activity){
+    return activity?L"staff-activity.log":L"auth-audit.log";
+}
+void writeAudit(const std::string& user,const char* event,const char* result,bool activity=false){
     std::lock_guard<std::mutex> lock(auditMutex);
     SYSTEMTIME t;GetLocalTime(&t);
     char stamp[40];
     sprintf_s(stamp,"%04d-%02d-%02d %02d:%02d:%02d",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);
-    std::ofstream out(webRoot.parent_path()/L"auth-audit.log",std::ios::binary|std::ios::app);
+    std::ofstream out(webRoot.parent_path()/auditFile(activity),std::ios::binary|std::ios::app);
     out<<stamp<<'\t'<<user<<'\t'<<event<<'\t'<<result<<'\n';
     out.flush();
-    if(!out){auditWriteFailed=true;std::cerr<<"认证日志写入失败\n";}
+    if(!out){auditWriteFailed[activity]=true;std::cerr<<"审计日志写入失败\n";}
 }
-Rows authHistory(){
+Rows auditHistory(bool activity){
     std::lock_guard<std::mutex> lock(auditMutex);
-    if(auditWriteFailed)throw Error(500,"认证日志写入异常，请检查目录权限和磁盘空间");
-    std::ifstream in(webRoot.parent_path()/L"auth-audit.log",std::ios::binary|std::ios::ate);
-    if(!in)throw Error(500,"无法读取登录日志");
+    if(auditWriteFailed[activity])throw Error(500,"审计日志写入异常，请检查目录权限和磁盘空间");
+    std::ifstream in(webRoot.parent_path()/auditFile(activity),std::ios::binary|std::ios::ate);
+    if(!in){
+        if(!std::filesystem::exists(webRoot.parent_path()/auditFile(activity)))return {};
+        throw Error(500,"无法读取审计日志");
+    }
     std::string line;
     if(in.tellg()>std::streamoff(256000)){
         in.seekg(-256000,std::ios::end);
@@ -155,7 +161,7 @@ void expireSessions(){
     std::lock_guard<std::mutex> lock(sessionsMutex);
     for(auto i=sessions.begin();i!=sessions.end();){
         if(Clock::now()-i->second->used>std::chrono::minutes(30)){
-            recordAuth(i->second->user,"会话过期","连续 30 分钟无操作");
+            writeAudit(i->second->user,"会话过期","连续 30 分钟无操作");
             i=sessions.erase(i);
         }else ++i;
     }
@@ -166,7 +172,7 @@ std::string sessionToken(const Request&r){
 }
 std::shared_ptr<Session>getSession(const std::string& token){
     std::lock_guard<std::mutex>lock(sessionsMutex);auto i=sessions.find(token);if(i==sessions.end())throw Error(401,"请先登录");
-    if(Clock::now()-i->second->used>std::chrono::minutes(30)){recordAuth(i->second->user,"会话过期","连续 30 分钟无操作");sessions.erase(i);throw Error(401,"登录已过期，请重新登录");}i->second->used=Clock::now();return i->second;
+    if(Clock::now()-i->second->used>std::chrono::minutes(30)){writeAudit(i->second->user,"会话过期","连续 30 分钟无操作");sessions.erase(i);throw Error(401,"登录已过期，请重新登录");}i->second->used=Clock::now();return i->second;
 }
 Rows profile(Database&db){return db.select("SELECT DISTINCT user_id,user_name,account_status,role_code,permission_code FROM v_user_permissions WHERE user_name=SUBSTRING_INDEX(USER(),'@',1) ORDER BY role_code,permission_code");}
 bool has(const Rows&p,const std::string&permission){return std::any_of(p.begin(),p.end(),[&](const Row&r){return value(r,"permission_code")==permission;});}
@@ -175,6 +181,33 @@ void requireEditableCase(Database&db,const std::string&id){
     auto rows=db.select("SELECT case_status FROM v_region_cases WHERE case_id="+id);
     if(rows.empty())throw Error(403,"无权访问该案件");
     if(value(rows[0],"case_status")=="closed")throw Error(409,"案件已结案，仅允许查看，不能修改或重新分派");
+}
+
+// Only record fixed action names. Never persist request parameters or response bodies.
+const char* staffAction(const Request& r){
+    static const std::map<std::string,const char*> queries={
+        {"/api/cases","查询案件列表"},{"/api/case-detail","查看案件详情"},
+        {"/api/people","查询关联人员"},{"/api/source-cases","查询多源案件"},
+        {"/api/reports","查询历史报告"},{"/api/category-events","查询分类案件"},
+        {"/api/accounts","查询账号列表"},{"/api/audit","查阅审计日志"},
+        {"/api/categories","查询犯罪分类"},{"/api/staff/categories","查询犯罪类型明细"},
+        {"/api/staff/month-groups","查询月度明细"},{"/api/statistics","查询案件统计"},
+        {"/api/statistics/victims","查询受害人统计"},{"/api/statistics/status","查询案件状态统计"},
+        {"/api/statistics/districts","查询辖区统计"},{"/api/statistics/month-groups","查询月度汇总"},
+        {"/api/statistics/overview","查询统计总览"},{"/api/statistics/yearly","查询年度统计"},
+        {"/api/statistics/types","查询类型统计"},{"/api/statistics/sources","查询来源统计"},
+        {"/api/statistics/details","查询统计明细"}
+    };
+    static const std::map<std::string,const char*> changes={
+        {"/api/reports/create","创建报告"},{"/api/reports/generate","重新生成报告"},
+        {"/api/reports/remove","移除历史报告"},{"/api/cases/create","新增案件"},
+        {"/api/cases/update","修改案件"},{"/api/cases/delete","删除案件"},
+        {"/api/duty","调整区域负责人"},{"/api/accounts/status","变更账号状态"},
+        {"/api/accounts/role","调整账号角色"}
+    };
+    const auto& actions=r.method=="GET"?queries:changes;
+    auto it=actions.find(r.path);
+    return it==actions.end()?nullptr:it->second;
 }
 
 Response handle(const Request&r){
@@ -198,10 +231,10 @@ Response handle(const Request&r){
         expireSessions();
         {std::lock_guard<std::mutex>lock(sessionsMutex);if(sessions.size()>=64)throw Error(503,"当前会话较多，请稍后重试");sessions.emplace(s->token,s);}
         {std::lock_guard<std::mutex>lock(attemptsMutex);attempts.erase(user);}
-        recordAuth(user,"登录成功","已建立会话");
+        writeAudit(user,"登录成功","已建立会话");
         return {200,"{\"profile\":"+json(p)+",\"csrf\":"+quote(s->csrf)+"}","application/json; charset=utf-8","crime_session="+s->token+"; HttpOnly; SameSite=Strict; Path=/"};
         }catch(const Error& e){
-            recordAuth(actor,e.status==429?"登录受限":"登录失败",
+            writeAudit(actor,e.status==429?"登录受限":"登录失败",
                 e.status==429?"一分钟内尝试次数过多":e.status==403?"账号停用或未授权":
                 e.status==401?"身份验证失败或数据库不可用":e.status==400?"登录信息格式错误":"服务异常");
             throw;
@@ -230,9 +263,19 @@ Response handle(const Request&r){
     std::lock_guard<std::mutex>lock(s->mutex);auto p=profile(*s->db);
     if(p.empty()||value(p[0],"account_status")!="active"){
         if(guest)throw Error(403,"公众访问已停用。工作人员请登录后查看。");
-        std::lock_guard<std::mutex>guard(sessionsMutex);if(sessions.erase(s->token))recordAuth(s->user,"会话失效","账号已停用或权限已撤销");
+        std::lock_guard<std::mutex>guard(sessionsMutex);if(sessions.erase(s->token))writeAudit(s->user,"会话失效","账号已停用或权限已撤销");
         throw Error(401,"业务账号已停用，请重新登录");
     }
+    const auto action=guest?nullptr:staffAction(r);
+    const auto started=Clock::now();
+    auto logResult=[&](int status){
+        if(!action)return;
+        auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count();
+        std::string result=status<400?"成功":status==403?"拒绝":"失败";
+        result+=" · HTTP "+std::to_string(status)+" · "+std::to_string(ms)+" ms";
+        writeAudit(s->user,action,result.c_str(),true);
+    };
+    auto dispatch=[&]()->Response{
     if(r.method=="POST"){
         auto i=r.headers.find("x-csrf-token");if(i==r.headers.end()||i->second!=s->csrf)throw Error(403,"操作凭证无效，请刷新页面");
     }
@@ -342,7 +385,8 @@ Response handle(const Request&r){
         if(r.path=="/api/reports"){require(p,"analysis.run");return {200,json(db.select("SELECT request_id,start_time,end_time,district_id,case_type,request_status,report_title,content,created_at FROM v_my_reports ORDER BY request_id DESC LIMIT 100"))};}
         if(r.path=="/api/accounts"){require(p,"account.manage");return {200,json(db.select("SELECT user_id,user_name,account_status,GROUP_CONCAT(DISTINCT role_code ORDER BY role_code SEPARATOR ',') AS roles FROM v_user_permissions GROUP BY user_id,user_name,account_status ORDER BY user_id"))};}
         if(r.path=="/api/audit"){require(p,"audit.read");
-            if(field(r.query,"kind",12,false)=="auth")return {200,json(authHistory())};
+            auto kind=field(r.query,"kind",12,false);
+            if(kind=="auth"||kind=="activity")return {200,json(auditHistory(kind=="activity"))};
             return {200,json(db.select("SELECT log_id,user_name,operation_type,target_table,target_id,operation_desc,operated_at FROM v_audit_log ORDER BY log_id DESC LIMIT 100"))};}
         if(r.path=="/api/categories"){
             require(p,"public.read");
@@ -391,7 +435,7 @@ Response handle(const Request&r){
         throw Error(404,"接口不存在");
     }
     auto f=parseForm(r.body);
-    if(r.path=="/api/logout"){std::lock_guard<std::mutex>guard(sessionsMutex);if(sessions.erase(s->token))recordAuth(s->user,"主动退出","用户退出登录");return {200,"{\"ok\":true}","application/json; charset=utf-8","crime_session=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"};}
+    if(r.path=="/api/logout"){std::lock_guard<std::mutex>guard(sessionsMutex);if(sessions.erase(s->token))writeAudit(s->user,"主动退出","用户退出登录");return {200,"{\"ok\":true}","application/json; charset=utf-8","crime_session=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"};}
     if(r.path=="/api/cases/create"){
         require(p,"case.write");db.call("CALL sp_area_create(?,?,?,?,?,?,?,@created_case)",{field(f,"case_no",30),field(f,"case_type",30),date(f,"case_time"),integer(f,"district_id"),field(f,"address",200),date(f,"file_time"),optional(field(f,"case_desc",4000,false))});
         return {200,"{\"ok\":true,\"result\":"+json(db.select("SELECT @created_case AS case_id"))+"}"};
@@ -420,6 +464,13 @@ Response handle(const Request&r){
         if(action!="assign"&&action!="revoke")throw Error(400,"无效操作");db.call(action=="assign"?"CALL sp_assign_role(?,?)":"CALL sp_revoke_role(?,?)",{integer(f,"user_id"),role});
     }else throw Error(404,"接口不存在");
     return {200,"{\"ok\":true}"};
+    };
+    try{
+        auto response=dispatch();
+        logResult(response.status);
+        return response;
+    }catch(const Error& e){logResult(e.status);throw;}
+    catch(...){logResult(500);throw;}
 }
 void sendResponse(SOCKET fd,const Response&r){
     const char*reason=r.status==200?"OK":r.status==401?"Unauthorized":r.status==403?"Forbidden":r.status==404?"Not Found":"Request Error";
