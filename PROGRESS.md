@@ -121,3 +121,8 @@ database/app/source_search.sql 已部署，crime_demo/src/main.cpp 已编译，w
 多源查询提交 142b238。后续可在管理端查看 2021 年双来源列表。
 2026-12-16 受害人分析加载优化。已定位汇总视图逐行权限判断风险和前端重复请求、重复分组。计划仅更新汇总视图，缓存公开统计并支持主动刷新，不重导案件。
 已部署 database/app/victims.sql 中单独的 v_victim_summary 视图，汇总表 5714 行。crime_demo/web/app.js 已同步 bin/web，采用 5 分钟页内缓存、请求合并、按辖区和大类预分组，刷新按钮失效缓存。未实测耗时。
+受害人分析优化提交 e87f940。后续可比较冷加载和再次访问耗时。
+2026-12-16 推送成功，Git 回执 main 6349627..e87f940（3 个提交，使用 http.sslBackend=openssl）。后续两次远端独立复核超时。本地同步记录。
+2026-12-18 扩充操作审计。原接口仅数据库变更，计划在 bin 下独立持久化认证事件，限定审计权限，增加筛选和分页。
+crime_demo/src/main.cpp 增加认证日志和会话过期处理，/api/audit?kind=auth 沿用 audit.read 权限。
+已编译并重启 8088，web/app.js 审计页支持双视图、日期事件账号筛选和分页。bin/auth-audit.log 仅本地追加，页面最多展示最近 1000 条认证事件。未实测登录流程。
