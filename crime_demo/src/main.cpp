@@ -270,6 +270,22 @@ Response handle(const Request&r){
     const auto started=Clock::now();
     auto logResult=[&](int status){
         if(!action)return;
+        // Only successful sidebar reads are optional. Detail, write and failure events stay audited.
+        static const std::set<std::string> initialReads={
+            "/api/cases","/api/source-cases","/api/reports","/api/accounts","/api/audit",
+            "/api/categories","/api/staff/categories","/api/staff/month-groups",
+            "/api/statistics","/api/statistics/districts","/api/statistics/status",
+            "/api/statistics/month-groups","/api/statistics/victims"
+        };
+        auto nav=r.headers.find("x-page-load");
+        if(status==200&&r.method=="GET"&&nav!=r.headers.end()&&nav->second=="sidebar"&&initialReads.count(r.path)){
+            bool initial=true;
+            for(const auto& [key,val]:r.query){
+                if(val.empty()||((key=="page"&&val=="1")||key=="month"||key=="kind"))continue;
+                initial=false;
+            }
+            if(initial)return;
+        }
         auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count();
         std::string result=status<400?"成功":status==403?"拒绝":"失败";
         result+=" · HTTP "+std::to_string(status)+" · "+std::to_string(ms)+" ms";

@@ -13,9 +13,9 @@ function summary(items){return el('div',{class:'summary'},items.map(x=>metric(..
 function panel(title,sub,body,actions=[]){return el('section',{class:'panel'},el('div',{class:'panel-head'},el('div',{},el('h3',{},title),sub?el('p',{},sub):null),actions.length?el('div',{class:'toolbar'},actions):null),body);}
 function table(columns,rows,empty='暂无数据'){if(!rows.length)return el('div',{class:'empty'},empty);return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},columns.map(c=>el('th',{},c[0])))),el('tbody',{},rows.map(r=>el('tr',{},columns.map(c=>el('td',{class:c[2]||''},typeof c[1]==='function'?c[1](r):(r[c[1]]??'—'))))))));}
 function button(text,action,cls='secondary small'){return el('button',{type:'button',class:cls,onclick:()=>Promise.resolve(action()).catch(e=>message(e.message))},text);}
-async function api(url,data){const aggregate=data===undefined && /^\/api\/(statistics|categories)(?:[/?]|$)/.test(url);
+async function api(url,data,navigation=false){const aggregate=data===undefined && /^\/api\/(statistics|categories)(?:[/?]|$)/.test(url);
   const guest=aggregate&&!state.user;
-  const headers={};const options={credentials:guest?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!guest&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(displayAccount(result.error||'请求失败'));}return result;}
+  const headers=navigation?{'X-Page-Load':'sidebar'}:{};const options={credentials:guest?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!guest&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(displayAccount(result.error||'请求失败'));}return result;}
 function setProfile(data){
   const destination=data.profile.length?'工作台':'首页';
   $('#home-link').textContent=destination;
@@ -73,9 +73,9 @@ function enter(page){
 }
 const pages=[['cases','案件工作台','case.read'],['source_cases','多源案件查询','source.read'],['statistics','公共统计','public.read'],['annual','年度回顾','public.read'],['victims','受害人分析','public.read'],['categories','犯罪分类','public.read'],['reports','分析报告','analysis.run'],['accounts','账号与角色','account.manage'],['audit','操作审计','audit.read']];
 function showApp(data){setProfile(data);$('#login-page').close();$('#sign-in').hidden=true;$('#logout').hidden=false;$('#home').hidden=true;$('#home-link').hidden=false;$('#app').hidden=false;buildNav();}
-function buildNav(){const allowed=pages.filter(p=>can(p[2]));if(!allowed.some(p=>p[0]===state.page))state.page=can('case.read')?'cases':can('account.manage')?'accounts':allowed[0]?.[0]||'statistics';$('#navigation').replaceChildren(...allowed.map((p,i)=>el('button',{type:'button',class:state.page===p[0]?'active':'',onclick:()=>{state.page=p[0];buildNav();loadPage();}},el('span',{class:'nav-index'},String(i+1).padStart(2,'0')),p[1])));}
+function buildNav(){const allowed=pages.filter(p=>can(p[2]));if(!allowed.some(p=>p[0]===state.page))state.page=can('case.read')?'cases':can('account.manage')?'accounts':allowed[0]?.[0]||'statistics';$('#navigation').replaceChildren(...allowed.map((p,i)=>el('button',{type:'button',class:state.page===p[0]?'active':'',onclick:()=>{state.page=p[0];buildNav();loadPage(true);}},el('span',{class:'nav-index'},String(i+1).padStart(2,'0')),p[1])));}
 function pageHead(title,description,kicker){$('#page-title').textContent=title;$('#page-description').textContent=description;$('#page-kicker').textContent=kicker;}
-async function loadPage(){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,annual:renderAnnual,victims:renderVictims,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])();}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
+async function loadPage(sidebar=false){const content=$('#content');content.replaceChildren(el('div',{class:'loading'},'正在读取数据库…'));$('#refresh').disabled=true;try{if(state.user){const data=await api('/api/profile');setProfile(data);buildNav();}await ({cases:renderCases,source_cases:renderSourceCases,statistics:renderStatistics,annual:renderAnnual,victims:renderVictims,categories:renderCategories,reports:renderReports,accounts:renderAccounts,audit:renderAudit}[state.page])(sidebar===true?url=>api(url,undefined,true):api);}catch(e){if(!$('#app').hidden)content.replaceChildren(el('div',{class:'empty'},e.message));else $('#login-error').textContent=e.message;}finally{$('#refresh').disabled=false;}}
 function openModal(title,body){$('#modal-title').textContent=title;$('#modal-body').replaceChildren(body);if(!$('#modal').open)$('#modal').showModal();}
 function field(label,name,type='text',value='',options={}){let control;if(type==='select'){control=el('select',{name},(options.items||[]).map(([val,text])=>el('option',{value:val},text)));control.value=value;}else if(type==='textarea')control=el('textarea',{name,value,maxLength:options.maxLength||4000});else control=el('input',{name,type,value,...options});if(options.required)control.required=true;return el('div',{class:'field '+(options.full?'full':'')},el('label',{},label,control));}
 function formShell(fields,submitLabel,onSubmit){const form=el('form',{},el('div',{class:'form-grid'},fields));const error=el('p',{class:'form-error',role:'alert'});const submit=el('button',{type:'submit',class:'primary'},submitLabel);form.append(error,el('div',{class:'form-actions'},button('取消',()=>$('#modal').close(),'secondary'),submit));form.addEventListener('submit',async e=>{e.preventDefault();error.textContent='';submit.disabled=true;try{await onSubmit(Object.fromEntries(new FormData(form)));$('#modal').close();message('操作成功，数据库已更新');await loadPage();}catch(err){error.textContent=err.message;}finally{submit.disabled=false;}});return form;}
@@ -83,7 +83,7 @@ function localNow(){const d=new Date();return new Date(d.getTime()-d.getTimezone
 function localDate(s){return s?s.replace(' ','T').slice(0,16):'';}
 function uniqueOptions(rows,key,label){return [...new Map(rows.filter(r=>r[key]).map(r=>[r[key],[r[key],r[label]]])).values()];}
 
-async function renderCases(){
+async function renderCases(initialRead=api){
   const manager=can('case.manage_district');
   pageHead('案件工作台',manager?'管理 LAPD 与 LASD 两个区域，可调整区域负责人。':'可办理负责区域内的全部案件，已结案记录只读。',manager?'区域管理':'案件办理');
   const [counts]=await api('/api/case-counts');
@@ -106,7 +106,7 @@ async function renderCases(){
     peakCard,
     metric('辖区平均案件数',average,'每个有案件的报告辖区'),
     metric('覆盖报告辖区',fmt(counts.areas),'有案件的辖区'));
-  if(regions.length)api('/api/statistics').then(rows=>{
+  if(regions.length)initialRead('/api/statistics').then(rows=>{
     const monthly=new Map();
     const allowed=new Set(regions.map(code=>code.trim()));
     for(const row of rows){
@@ -122,13 +122,13 @@ async function renderCases(){
   list.before(filters);
   $('#content').replaceChildren(body);
   let seq=0;
-  async function load(page){
+  async function load(page,read=api){
     const n=++seq;
     list.replaceChildren(el('div',{class:'loading'},'正在查询授权区域…'));staff.replaceChildren();
     try{
       const q=search.value.trim();
       const params=new URLSearchParams({q,mode:mode.value,status:status.value,region:region.value,page});
-      const rows=await api('/api/cases?'+params);
+      const rows=await read('/api/cases?'+params);
       if(n!==seq)return;
       const visible=rows.slice(0,50);
       state.cases=visible;
@@ -157,7 +157,7 @@ async function renderCases(){
   search.onkeydown=e=>{if(e.key==='Enter')load(1);};
   search.onsearch=()=>{if(!search.value)load(1);};
   mode.onchange=()=>{search.placeholder=mode.value?'完整案号，可省略来源前缀':'案号、类型、地址、辖区';};
-  await load(1);
+  await load(1,initialRead);
 }
 function recordLink(row){
   return button(row.source_case_no,()=>showSourceRecord(row),'record-link');
@@ -194,15 +194,15 @@ function showSourceRecord(r){
   $('#modal').scrollTop=0;
   $('#modal-body').scrollTop=0;
 }
-async function renderSourceCases(){
+async function renderSourceCases(initialRead=api){
   pageHead('多源案件查询','查询 LAPD、LASD 来源层映射到统一案件表的记录。','数据融合');
   const source=el('select',{},[['','全部来源'],['LAPD','LAPD'],['LASD','LASD']].map(([v,t])=>el('option',{value:v},t)));
   const year=el('select',{},[['','全部年份'],['2020','2020'],['2021','2021'],['2022','2022'],['2023','2023'],['2024','2024']].map(([v,t])=>el('option',{value:v},t)));
   const search=el('input',{type:'search',maxLength:80,placeholder:'案件号、状态、类型、区域或地址','aria-label':'来源案件关键词'});
   const list=el('div'),cards=el('div');
-  const stats=await api('/api/statistics');
+  const stats=await initialRead('/api/statistics');
   let serial=0,timer;
-  async function load(page=1){
+  async function load(page=1,read=api){
     clearTimeout(timer);
     const request=++serial;
     const scoped=stats.filter(r=>!year.value||r.case_month.startsWith(year.value+'-'));
@@ -213,7 +213,7 @@ async function renderSourceCases(){
     list.replaceChildren(el('div',{class:'loading'},'正在查询来源案件…'));
     try{
       const params=new URLSearchParams({year:year.value,source:source.value,q:search.value.trim(),page});
-      const rows=await api('/api/source-cases?'+params);
+      const rows=await read('/api/source-cases?'+params);
       if(request!==serial)return;
       const prev=button('上一页',()=>load(page-1)),next=button('下一页',()=>load(page+1));
       prev.disabled=page<=1;next.disabled=rows.length<=50;
@@ -228,7 +228,7 @@ async function renderSourceCases(){
   search.onkeydown=e=>{if(e.key==='Enter')load();};
   const reset=button('重置',()=>{year.value=source.value=search.value='';load();});
   $('#content').replaceChildren(cards,panel('来源案件列表','上方统计随年份变化。来源与关键词筛选下方列表，按案发时间倒序，每页 50 条。',list,[source,year,search,reset]));
-  await load();
+  await load(1,initialRead);
 }
 const fmt=n=>Number(n).toLocaleString('zh-CN');
 function sumCases(rows,code){
@@ -441,11 +441,11 @@ function heatPanel(){
   return view;
 }
 
-async function renderStatistics(){
+async function renderStatistics(initialRead=api){
   const detailed=can('case.read');
   pageHead('公共安全统计','按案件发生时间汇总全库记录。结案数仅反映系统内办理状态，不能用于推算真实破案率。','公开信息');
-  const rows=await api('/api/statistics');
-  const reports=await api('/api/statistics/districts');
+  const rows=await initialRead('/api/statistics');
+  const reports=await initialRead('/api/statistics/districts');
   const grouped=new Map();
   for(const r of reports){
     const [agency,...parts]=r.district_name.split(' / ');
@@ -457,7 +457,7 @@ async function renderStatistics(){
   }
   const districts=Array.from(grouped,([district_name,total_cases])=>({district_name,total_cases}))
     .sort((a,b)=>b.total_cases-a.total_cases||a.district_name.localeCompare(b.district_name));
-  const statusRows=await api('/api/statistics/status');
+  const statusRows=await initialRead('/api/statistics/status');
   const months=[...new Set(rows.map(r=>r.case_month))];
   const years=[...new Set(months.map(m=>m.slice(0,4)))];
   const annual=years.map(y=>{
@@ -510,12 +510,12 @@ async function renderStatistics(){
     details.replaceChildren(summary,el('div',{class:'toolbar'},prev,'第 '+page+' / '+pages+' 页',next,jump,button('跳转',go)),
       table([['来源','source_code'],['辖区','area_name','wrap'],['犯罪大类','category_name'],...(detailed?[['完整类型描述','case_type','wrap']]:[]),['案件数量',r=>fmt(r.total_cases)],['系统已结案','closed_cases']],shown.slice((page-1)*50,page*50),'当前筛选条件下暂无案件，请更换条件。'));
   }
-  async function loadDetails(){
+  async function loadDetails(read=api){
     const id=++serial;
     details.replaceChildren(el('p',{class:'note'},'读取中…'));
     for(const ctrl of [area,category,source,order])ctrl.disabled=true;
     try{
-      const result=await api((detailed?'/api/staff/month-groups':'/api/statistics/month-groups')+'?month='+encodeURIComponent(month.value));
+      const result=await read((detailed?'/api/staff/month-groups':'/api/statistics/month-groups')+'?month='+encodeURIComponent(month.value));
       if(id!==serial)return;
       groups=result;
       const cats=new Map(groups.map(r=>[r.category_code,r.category_code+' · '+r.category_name]));
@@ -526,7 +526,7 @@ async function renderStatistics(){
   }
   setMonths();
   year.onchange=()=>{setMonths();loadDetails();};
-  month.onchange=loadDetails;
+  month.onchange=()=>loadDetails();
   source.onchange=()=>{setAreas();drawPage();};
   for(const ctrl of [area,category,order])ctrl.onchange=()=>drawPage();
   const reset=button('重置',()=>{year.value=years[0];setMonths();month.value=months[0];source.value=category.value=area.value='';order.value='desc';return loadDetails();});
@@ -534,7 +534,7 @@ async function renderStatistics(){
     panel('案件来源与年度变化','统计全部月份。2024 年 LAPD 数据覆盖不完整，年度总量不宜直接比较。',
       el('div',{class:'source-charts'},shareChart('案件来源占比',['LAPD','LASD'].map(label=>({label,n:sumCases(rows,label)}))),annualComparison(rows,years))),
     button('查看公共安全年度回顾',()=>enter('annual'),'primary'),heatPanel(),statusPanel(statusRows),panel('年度案件统计','峰值月份按两来源当月合计确定。2024 年 LAPD 数据覆盖不完整，跨年比较时请留意。',table([['年份','year'],['LAPD','lapd'],['LASD','lasd'],['合计','total'],['峰值月份','peakMonth'],['峰值月案件数','peakCount']],annual)),panel('辖区案件分布','同一来源下的同名辖区合并统计，按案件数降序排列。',distribution,[search]),panel('月度与类型明细',detailed?'按来源、辖区和原始类型汇总。':'按来源、辖区和犯罪大类汇总。',details,[year,month,source,category,area,order,reset]));
-  await loadDetails();
+  await loadDetails(initialRead);
 }
 function annualCloud(words,total){
   const first=words[0];
@@ -554,9 +554,9 @@ function annualCloud(words,total){
   }
   return el('div',{class:'annual-section'},cloud,ranked);
 }
-async function renderAnnual(){
+async function renderAnnual(initialRead=api){
   pageHead('公共安全年度回顾','按案发年份阅读公开统计。记录数反映数据集覆盖范围，不能直接衡量地区安全程度。','年度回顾');
-  const [months,types]=await Promise.all([api('/api/statistics'),api('/api/categories')]);
+  const [months,types]=await Promise.all([initialRead('/api/statistics'),initialRead('/api/categories')]);
   const year=el('select',{'aria-label':'回顾年份'},['2024','2023','2022','2021','2020'].map(y=>el('option',{value:y},y+' 年')));
   const agency=el('select',{'aria-label':'回顾来源'},el('option',{value:''},'全部来源'),['LAPD','LASD'].map(a=>el('option',{value:a},a)));
   const body=el('div');
@@ -625,9 +625,9 @@ function reportDigest(r){
   if(Number(data.peak.n)<total)body.append(el('p',{},'在所选时间段内，'+month.slice(0,4)+' 年 '+Number(month.slice(4))+' 月的记录数最高，共 '+fmt(data.peak.n)+' 起，占本期 '+(100*data.peak.n/total).toFixed(1)+'%。'));
   return body;
 }
-async function renderReports(){
+async function renderReports(initialRead=api){
   pageHead('案件分析报告','按当前授权范围生成报告。历史报告保留生成时的统计结果。','统计分析');
-  const rows=await api('/api/reports');
+  const rows=await initialRead('/api/reports');
   const create=el('form',{class:'panel-form'},el('div',{class:'form-grid'},
     field('起始日期（包含）','start_time','date','2023-01-01',{required:true}),
     field('结束日期（不包含）','end_time','date','2024-01-01',{required:true}),
@@ -676,14 +676,14 @@ async function renderReports(){
   $('#content').replaceChildren(panel('新建分析报告','导入数据覆盖 2020–2024 年，默认统计 2023 全年。',create),
     panel('历史报告','显示最近 100 份。勾选后可从个人历史中删除。',reports.length?el('div',{},reports):el('div',{class:'empty'},'暂无历史报告'),[remove]));
 }
-async function renderAccounts(){
+async function renderAccounts(initialRead=api){
   pageHead('账号与角色','管理业务账号的启停状态和角色配置。权限变化由数据库实时校验。','技术维护');
-  const rows=await api('/api/accounts');const body=table([['账号',r=>displayAccount(r.user_name)],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
+  const rows=await initialRead('/api/accounts');const body=table([['账号',r=>displayAccount(r.user_name)],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
   $('#content').replaceChildren(summary([['业务账号',rows.length,'包含维护身份'],['正常账号',rows.filter(r=>r.account_status==='active').length,'可以访问获授权功能'],['已停用',rows.filter(r=>r.account_status==='disable').length,'无法使用业务功能']]),panel('账号列表','停用和角色调整会实际保存，并自动写入操作审计。',body));
 }
 function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+displayAccount(r.user_name)+'。'+(r.user_name==='public_demo'?(next==='disable'?'停用后，未登录访客将无法查询公开统计，工作人员仍可按权限查看。':'启用后，未登录访客可再次查询公开统计。'):next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
 function changeRole(r){openModal('设置角色 · '+displayAccount(r.user_name),formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
-async function renderAudit(){
+async function renderAudit(initialRead=api){
   pageHead('操作审计','查看工作人员的业务操作、登录会话和数据库变更。时间按服务器本地时间显示。','技术维护');
   const target=el('div'),cards=el('div'),list=el('div');
   const kind=el('select',{'aria-label':'日志类别'},el('option',{value:'activity'},'业务操作'),el('option',{value:'auth'},'登录与会话'),el('option',{value:'data'},'数据库操作'));
@@ -723,13 +723,13 @@ async function renderAudit(){
         matches.slice((page-1)*25,page*25),from.value>to.value&&to.value?'开始日期不能晚于结束日期':'暂无匹配记录'),
       el('div',{class:'toolbar'},prev,page+' / '+pages,next));
   }
-  async function load(){
+  async function load(read=api){
     const id=++serial;
     outcome.hidden=kind.value!=='activity';
     rows=[];cards.replaceChildren();list.replaceChildren('正在读取日志…');
     event.replaceChildren(el('option',{value:''},'全部事件'));
     try{
-      const result=await api(kind.value==='data'?'/api/audit':'/api/audit?kind='+kind.value);
+      const result=await read(kind.value==='data'?'/api/audit':'/api/audit?kind='+kind.value);
       if(id!==serial)return;
       rows=result;
       for(const v of new Set(rows.map(r=>r.operation_type)))event.append(el('option',{value:v},v));
@@ -741,7 +741,7 @@ async function renderAudit(){
   const reset=button('重置',()=>{filter.value=outcome.value=event.value=from.value=to.value='';draw();});
   target.append(cards,panel('审计记录','按日期范围、事件和账号筛选。',list,[kind,event,outcome,from,'至',to,filter,reset]));
   $('#content').replaceChildren(target);
-  await load();
+  await load(initialRead);
 }
 
 $('#username').addEventListener('change',()=>{$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
@@ -783,10 +783,10 @@ function victimDetails(r){
 
 // Cache only public aggregates in this tab. Concurrent visits share one fetch.
 let victimCache=null;
-function victimRows(){
+function victimRows(initialRead){
   if(victimCache&&victimCache.user===state.user&&Date.now()<victimCache.until)return victimCache.request;
   const entry={user:state.user,until:Infinity};
-  entry.request=api('/api/statistics/victims').then(rows=>{
+  entry.request=initialRead('/api/statistics/victims').then(rows=>{
     const groups=new Map();
     for(const r of rows){
       const key=JSON.stringify([r.area,r.category_name]);
@@ -805,11 +805,11 @@ function victimRows(){
   victimCache=entry;
   return entry.request;
 }
-async function renderVictims(){
+async function renderVictims(initialRead=api){
   pageHead('受害人分析','2020–2024 年 LAPD 匿名记录，每案计一条，不能据此统计独立人数。LASD 未提供受害人字段。','公共统计');
   const target=el('div',{},el('p',{class:'loading'},'正在读取受害人汇总…'));
   $('#content').replaceChildren(target);
-  const rows=await victimRows();
+  const rows=await victimRows(initialRead);
   if(!target.isConnected)return;
   const ages=['未知','1–17 岁','18–24 岁','25–34 岁','35–44 岁','45–59 岁','60 岁及以上'];
   const sexes=['男','女','未知或其他'];
@@ -900,10 +900,10 @@ function deleteCase(r){
   openModal('删除案件',formShell([el('p',{},'确认删除案件 '+r.case_no+' 及其人员关联？此操作无法撤销。')],'确认删除',()=>api('/api/cases/delete',{case_id:r.case_id})));
 }
 
-async function renderCategories(){
+async function renderCategories(initialRead=api){
   const detailed=can('case.read');
   pageHead('犯罪分类','按来源主描述统计，每条来源案件计一次。分类为项目分析口径，C18 表示原文不足以判定。',detailed?'犯罪性质 / 犯罪大类 / 具体描述':'犯罪性质 / 犯罪大类');
-  const all=await api(detailed?'/api/staff/categories':'/api/categories');
+  const all=await initialRead(detailed?'/api/staff/categories':'/api/categories');
   const make=(label)=>el('select',{'aria-label':label});
   const source=make('来源'),year=make('发生年份'),nature=make('犯罪性质'),category=make('犯罪大类');
   function options(ctrl,label,items){
