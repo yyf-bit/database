@@ -160,8 +160,11 @@ void expireSessions(){
         }else ++i;
     }
 }
-std::shared_ptr<Session>getSession(const Request&r){
+std::string sessionToken(const Request&r){
     std::string token;auto h=r.headers.find("cookie");if(h!=r.headers.end()){std::istringstream in(h->second);std::string part;while(std::getline(in,part,';')){part=trim(part);if(part.rfind("crime_session=",0)==0)token=part.substr(14);}}
+    return token;
+}
+std::shared_ptr<Session>getSession(const std::string& token){
     std::lock_guard<std::mutex>lock(sessionsMutex);auto i=sessions.find(token);if(i==sessions.end())throw Error(401,"请先登录");
     if(Clock::now()-i->second->used>std::chrono::minutes(30)){recordAuth(i->second->user,"会话过期","连续 30 分钟无操作");sessions.erase(i);throw Error(401,"登录已过期，请重新登录");}i->second->used=Clock::now();return i->second;
 }
@@ -211,7 +214,9 @@ Response handle(const Request&r){
         "/api/statistics/yearly","/api/categories"};
     const bool aggregate=r.method=="GET" && publicPaths.count(r.path);
     std::shared_ptr<Session> s;
-    if(aggregate){
+    const auto token=sessionToken(r);
+    const bool guest=aggregate&&token.empty();
+    if(guest){
         std::ifstream config(webRoot.parent_path()/L"public.db",std::ios::binary);
         std::string blob((std::istreambuf_iterator<char>(config)),{});
         DATA_BLOB input{static_cast<DWORD>(blob.size()),reinterpret_cast<BYTE*>(blob.data())},output{};
@@ -221,9 +226,10 @@ Response handle(const Request&r){
         SecureZeroMemory(output.pbData,output.cbData);LocalFree(output.pbData);
         s=std::make_shared<Session>();
         s->db=std::make_unique<Database>("public_demo",pw);
-    }else s=getSession(r);
+    }else s=getSession(token);
     std::lock_guard<std::mutex>lock(s->mutex);auto p=profile(*s->db);
     if(p.empty()||value(p[0],"account_status")!="active"){
+        if(guest)throw Error(403,"公众访问已停用。工作人员请登录后查看。");
         std::lock_guard<std::mutex>guard(sessionsMutex);if(sessions.erase(s->token))recordAuth(s->user,"会话失效","账号已停用或权限已撤销");
         throw Error(401,"业务账号已停用，请重新登录");
     }

@@ -126,3 +126,6 @@ database/app/source_search.sql 已部署，crime_demo/src/main.cpp 已编译，w
 2026-12-18 扩充操作审计。原接口仅数据库变更，计划在 bin 下独立持久化认证事件，限定审计权限，增加筛选和分页。
 crime_demo/src/main.cpp 增加认证日志和会话过期处理，/api/audit?kind=auth 沿用 audit.read 权限。
 已编译并重启 8088，web/app.js 审计页支持双视图、日期事件账号筛选和分页。bin/auth-audit.log 仅本地追加，页面最多展示最近 1000 条认证事件。未实测登录流程。
+审计改进提交 211ab21。后续可用技术人员查看新登录事件。
+2026-12-18 修复公众停用影响工作人员。已定位前端汇总请求不带会话、后端固定使用 public_demo。计划用当前登录身份校验 public.read，访客停用返回明确提示，保持技术人员明细限制。
+已更新 crime_demo/src/main.cpp、web/app.js，登录会话独立读取汇总，访客停用提示和缓存已调整。编译成功并重启 8088。未修改账号状态，未进行浏览器实测。

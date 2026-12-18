@@ -14,8 +14,8 @@ function panel(title,sub,body,actions=[]){return el('section',{class:'panel'},el
 function table(columns,rows,empty='暂无数据'){if(!rows.length)return el('div',{class:'empty'},empty);return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},columns.map(c=>el('th',{},c[0])))),el('tbody',{},rows.map(r=>el('tr',{},columns.map(c=>el('td',{class:c[2]||''},typeof c[1]==='function'?c[1](r):(r[c[1]]??'—'))))))));}
 function button(text,action,cls='secondary small'){return el('button',{type:'button',class:cls,onclick:()=>Promise.resolve(action()).catch(e=>message(e.message))},text);}
 async function api(url,data){const aggregate=data===undefined && /^\/api\/(statistics|categories)(?:[/?]|$)/.test(url);
-  // Public queries use an independent database account. Ignore its cookie changes.
-  const headers={};const options={credentials:aggregate?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!aggregate&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(displayAccount(result.error||'请求失败'));}return result;}
+  const guest=aggregate&&!state.user;
+  const headers={};const options={credentials:guest?'omit':'same-origin',headers};if(data!==undefined){options.method='POST';headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8';if(state.csrf)headers['X-CSRF-Token']=state.csrf;options.body=new URLSearchParams(data).toString();}let response;try{response=await fetch(url,options);}catch{throw new Error('无法连接 C++ 后端，请确认服务正在运行。');}const result=await response.json();if(!response.ok){if(response.status===401&&!guest&&state.user){sessionStorage.removeItem('staff');showLogin();loginDialog();}throw new Error(displayAccount(result.error||'请求失败'));}return result;}
 function setProfile(data){
   const destination=data.profile.length?'工作台':'首页';
   $('#home-link').textContent=destination;
@@ -681,7 +681,7 @@ async function renderAccounts(){
   const rows=await api('/api/accounts');const body=table([['账号',r=>displayAccount(r.user_name)],['状态',r=>badge(r.account_status)],['业务角色',r=>(r.roles||'').split(',').map(x=>roleNames[x]||x).join('、')||'未分配'],['操作',r=>{if(r.user_name==='root'||r.user_id===state.userId)return el('span',{class:'muted'},'受保护账号');return [button(r.account_status==='active'?'停用':'启用',()=>toggleAccount(r),r.account_status==='active'?'danger small':'secondary small'),button('设置角色',()=>changeRole(r),'quiet small')];}]],rows);
   $('#content').replaceChildren(summary([['业务账号',rows.length,'包含维护身份'],['正常账号',rows.filter(r=>r.account_status==='active').length,'可以访问获授权功能'],['已停用',rows.filter(r=>r.account_status==='disable').length,'无法使用业务功能']]),panel('账号列表','停用和角色调整会实际保存，并自动写入操作审计。',body));
 }
-function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+displayAccount(r.user_name)+'。'+(next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
+function toggleAccount(r){const next=r.account_status==='active'?'disable':'active';openModal((next==='disable'?'停用':'启用')+'账号',formShell([el('p',{class:'note'},'账号：'+displayAccount(r.user_name)+'。'+(r.user_name==='public_demo'?(next==='disable'?'停用后，未登录访客将无法查询公开统计，工作人员仍可按权限查看。':'启用后，未登录访客可再次查询公开统计。'):next==='disable'?'停用后，该账号现有网页会话的后续业务请求也将被拒绝。':'启用后，该账号可重新登录。'))],'确认'+(next==='disable'?'停用':'启用'),()=>api('/api/accounts/status',{user_id:r.user_id,account_status:next})));}
 function changeRole(r){openModal('设置角色 · '+displayAccount(r.user_name),formShell([field('操作','action','select','assign',{items:[['assign','增加角色'],['revoke','撤销角色']]}),field('业务角色','role_code','select','public',{items:Object.entries(roleNames)})],'保存角色',d=>api('/api/accounts/role',{...d,user_id:r.user_id})));}
 async function renderAudit(){
   pageHead('操作审计','查看工作人员登录、会话变化和数据库操作。时间按服务器本地时间显示。','技术维护');
@@ -779,8 +779,8 @@ function victimDetails(r){
 // Cache only public aggregates in this tab. Concurrent visits share one fetch.
 let victimCache=null;
 function victimRows(){
-  if(victimCache&&Date.now()<victimCache.until)return victimCache.request;
-  const entry={until:Infinity};
+  if(victimCache&&victimCache.user===state.user&&Date.now()<victimCache.until)return victimCache.request;
+  const entry={user:state.user,until:Infinity};
   entry.request=api('/api/statistics/victims').then(rows=>{
     const groups=new Map();
     for(const r of rows){
@@ -791,7 +791,7 @@ function victimRows(){
       item.age[Number(r.age_band)]+=n;
       item.sex[r.sex_group==='M'?0:r.sex_group==='F'?1:2]+=n;
     }
-    entry.until=Date.now()+300000;
+    entry.until=entry.user?Date.now()+300000:0;
     return [...groups.values()];
   }).catch(error=>{
     if(victimCache===entry)victimCache=null;
