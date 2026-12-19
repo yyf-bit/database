@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s);
 const state={profile:[],csrf:'',page:'',cases:[],permissions:new Set(),roles:[],user:'',userId:''};
 const roleNames={officer:'普通办案人员',manager:'辖区管理人员',regional_manager:'区域负责人',technician:'技术维护人员',public:'公众用户'};
 const statusNames={filed:'已立案',investigating:'调查中',closed:'已结案',active:'正常',disable:'已停用',pending:'待处理',processing:'生成中',completed:'已完成',failed:'失败'};
-const roleHints={officer_demo:'办理当前负责区域内的案件。',officer_second_demo:'办理当前负责区域内的案件。',manager_demo:'查看 LAPD 与 LASD 案件，调整区域负责人。',technician_demo:'管理业务账号和角色，查看操作日志，不查看案件详情。',public_demo:'查看按月份、行政区和类型汇总的公共统计。'};
+const roleHints={officer_demo:'办理当前负责区域内的案件。',officer_second_demo:'办理当前负责区域内的案件。',manager_demo:'查看 LAPD 与 LASD 案件，分配办案辖区。',technician_demo:'管理业务账号和角色，查看操作日志，不查看案件详情。',public_demo:'查看按月份、行政区和类型汇总的公共统计。'};
 function el(tag,attrs={},...children){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2).toLowerCase(),v);else if(k==='class')n.className=v;else if(k==='text')n.textContent=v;else if(k in n)n[k]=v;else n.setAttribute(k,v);}for(const c of children.flat(Infinity)){if(c!==null&&c!==undefined)n.append(c instanceof Node?c:document.createTextNode(String(c)));}return n;}
 function message(text){const t=$('#toast');t.textContent=text;t.hidden=false;clearTimeout(message.timer);message.timer=setTimeout(()=>t.hidden=true,5000);}
 function can(p){return (!state.roles.includes('technician')||['public.read','audit.read','account.manage'].includes(p))&&state.permissions.has(p);}
@@ -99,7 +99,7 @@ function uniqueOptions(rows,key,label){return [...new Map(rows.filter(r=>r[key])
 
 async function renderCases(initialRead=api){
   const manager=can('case.manage_district');
-  pageHead('案件工作台',manager?'管理 LAPD 与 LASD 两个区域，可调整区域负责人。':'可办理负责区域内的全部案件，已结案记录只读。',manager?'区域管理':'案件办理');
+  pageHead('案件工作台',manager?'管理 LAPD 与 LASD 两个区域，可分配办案辖区。':'可办理负责区域内的全部案件，已结案记录只读。',manager?'区域管理':'案件办理');
   const [counts]=await api('/api/case-counts');
   if(state.page!=='cases')return;
   const regions=(counts.regions||'').split(',').filter(Boolean);
@@ -116,7 +116,7 @@ async function renderCases(initialRead=api){
   const search=el('input',{type:'search',maxLength:80,placeholder:'案号、类型、地址、辖区','aria-label':'搜索案件'});
   state.duty=await api('/api/duty');
   const actions=[manager?region:null,status,mode,search,button('查询',()=>load(1))];
-  if(manager)actions.push(button('调整区域负责人',adjustDuty));
+  if(manager)actions.push(button('分配办案辖区',adjustDuty));
   if(can('case.write'))actions.push(button('新增案件',createCase,'primary small'));
   const peakCard=metric('单月最高案件数','—',regions.length?'正在读取月度汇总':'暂无授权区域');
   const average=Number(counts.areas)>0?(Number(counts.total)/Number(counts.areas)).toLocaleString('zh-CN',{maximumFractionDigits:1}):'—';
@@ -158,7 +158,7 @@ async function renderCases(initialRead=api){
       const unfiltered=!q&&!status.value&&!region.value;
       const pager=el('div',{class:'toolbar'},prev,el('span',{},'第 '+fmt(page)+' 页'+(unfiltered?' / 共 '+fmt(Math.max(1,Math.ceil(Number(counts.total)/50)))+' 页':'')),next,number,jump);
       const grid=table([
-        ['案件编号',r=>button(r.case_no,()=>caseDetails(r),'record-link')],['类型','case_type','wrap'],['报告辖区','district_name','wrap'],['区域负责人',r=>dutyName(r)],['案发时间','case_time'],['来源状态',sourceStatus],['系统状态',r=>badge(r.case_status)],['操作',r=>[
+        ['案件编号',r=>button(r.case_no,()=>caseDetails(r),'record-link')],['类型','case_type','wrap'],['报告辖区','district_name','wrap'],['辖区办案人员',r=>dutyName(r)],['案发时间','case_time'],['来源状态',sourceStatus],['系统状态',r=>badge(r.case_status)],['操作',r=>[
           button('详情',()=>caseDetails(r),'quiet small'),
           can('case.write')&&r.case_status!=='closed'?button('修改',()=>editCase(r),'quiet small'):null,
 
@@ -167,8 +167,8 @@ async function renderCases(initialRead=api){
       list.replaceChildren(pager,grid);
       if(manager&&visible.length){
         const group=new Map();
-        for(const r of visible){const name=dutyName(r);group.set(name,(group.get(name)||0)+1);}
-        staff.replaceChildren(panel('本页区域分布','仅统计本页记录。',table([['区域负责人','name'],['案件数','total']],[...group].map(([name,total])=>({name,total})))));
+        for(const r of visible){const name=r.region_code||'本地';group.set(name,(group.get(name)||0)+1);}
+        staff.replaceChildren(panel('本页区域分布','仅统计本页记录。',table([['辖区','name'],['案件数','total']],[...group].map(([name,total])=>({name,total})))));
       }
     }catch(e){if(n===seq)list.replaceChildren(el('div',{class:'empty'},e.message));}
   }
@@ -902,7 +902,7 @@ async function caseDetails(row){
   const [r]=await api('/api/case-detail?case_id='+id);
 
   if(!state.user||state.page!=='cases')return;
-  const fields=[['系统状态',statusNames[r.case_status]],['区域负责人',dutyName(r)],['辖区',r.district_name],['案件类型',r.case_type],['案发时间',r.case_time],['立案时间',r.file_time],['结案时间',r.close_time],['案发地址',r.address],['案件说明',r.case_desc]];
+  const fields=[['系统状态',statusNames[r.case_status]],['辖区办案人员',dutyName(r)],['辖区',r.district_name],['案件类型',r.case_type],['案发时间',r.case_time],['立案时间',r.file_time],['结案时间',r.close_time],['案发地址',r.address],['案件说明',r.case_desc]];
   openModal('案件详情 · '+r.case_no,el('section',{class:'record-detail'},
     el('h3',{},'办理信息'),
     el('dl',{},fields.map(([k,v])=>el('div',{},el('dt',{},k),el('dd',{},v||'—')))),
@@ -926,18 +926,27 @@ function editCase(r){
     return api('/api/cases/update',{...data,case_id:r.case_id});
   }));
 }
-function dutyName(r){return displayAccount(state.duty.find(d=>d.region_code===r.region_code)?.police_name||r.police_name||'未配置');}
+function dutyName(r){
+  if(!['LAPD','LASD'].includes(r.region_code))return displayAccount(r.police_name||'未配置');
+  return state.duty.filter(d=>d.region_code===r.region_code).map(d=>displayAccount(d.police_name)).join('、')||'待分配';
+}
 async function adjustDuty(){
   const rows=await api('/api/duty/options');
-  const items=[['','请选择负责人'],...rows.map(r=>[r.user_id,displayAccount(r.police_name)+' · '+(r.region_code||'待分配')])];
-  const choice=code=>field(code+' 负责人',code.toLowerCase()+'_user_id','select',rows.find(r=>r.region_code===code)?.user_id||'',{items,required:true});
-  openModal('调整区域负责人',formShell([
-    choice('LAPD'),choice('LASD'),
-    el('p',{class:'note full'},'每个辖区指定一名不同的办案人员。未选中的办案人员将失去辖区案件权限。')
-  ],'保存分工',data=>{
-    if(data.lapd_user_id===data.lasd_user_id)throw new Error('请为两个辖区选择不同的负责人');
-    return api('/api/duty',data);
-  }));
+  if(!rows.length)return message('暂无可分配的办案人员');
+  const officer=field('办案人员','user_id','select',rows[0].user_id,{
+    items:rows.map(r=>[r.user_id,displayAccount(r.police_name)+' · '+(r.region_code||'待分配')])
+  });
+  const area=field('负责辖区','region_code','select',rows[0].region_code||'NONE',{
+    items:[['NONE','待分配'],['LAPD','LAPD'],['LASD','LASD']]
+  });
+  officer.onchange=()=>{
+    const current=rows[officer.querySelector('select').selectedIndex];
+    area.querySelector('select').value=current.region_code||'NONE';
+  };
+  openModal('分配办案辖区',formShell([
+    officer,area,
+    el('p',{class:'note full'},'同一辖区可由多人共同办理。每人最多负责一个辖区，选择“待分配”可解除分工。保存只影响所选人员。')
+  ],'保存分工',data=>api('/api/duty',data)));
 }
 function deleteCase(r){
   openModal('删除案件',formShell([el('p',{},'确认删除案件 '+r.case_no+' 及其人员关联？此操作无法撤销。')],'确认删除',()=>api('/api/cases/delete',{case_id:r.case_id})));

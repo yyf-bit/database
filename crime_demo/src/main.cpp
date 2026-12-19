@@ -202,7 +202,7 @@ const char* staffAction(const Request& r){
         {"/api/reports/create","创建报告"},{"/api/reports/generate","重新生成报告"},
         {"/api/reports/remove","移除历史报告"},{"/api/cases/create","新增案件"},
         {"/api/cases/update","修改案件"},{"/api/cases/delete","删除案件"},
-        {"/api/duty","调整区域负责人"},{"/api/accounts/status","变更账号状态"},
+        {"/api/duty","分配办案辖区"},{"/api/accounts/status","变更账号状态"},
         {"/api/accounts/role","调整账号角色"},{"/api/accounts/create","开通工作人员账号"}
     };
     const auto& actions=r.method=="GET"?queries:changes;
@@ -307,7 +307,7 @@ Response handle(const Request&r){
         }
         if(r.path=="/api/duty"){
             require(p,"case.read");
-            return {200,json(db.select("SELECT * FROM v_area_duty ORDER BY region_code"))};
+            return {200,json(db.select("SELECT * FROM v_area_duty ORDER BY region_code,user_id"))};
         }
         if(r.path=="/api/district-options"){
             require(p,"case.write");
@@ -467,7 +467,9 @@ Response handle(const Request&r){
         db.call("CALL sp_area_update(?,?,?,?)",{id,status,optional(date(f,"close_time",false)),optional(field(f,"case_desc",4000,false))});
     }else if(r.path=="/api/duty"){
         require(p,"case.manage_district");
-        db.call("CALL sp_set_area_duty(?,?)",{integer(f,"lapd_user_id"),integer(f,"lasd_user_id")});
+        auto region=field(f,"region_code",5);
+        if(region!="LAPD"&&region!="LASD"&&region!="NONE")throw Error(400,"无效辖区");
+        db.call("CALL sp_set_area_duty(?,?)",{integer(f,"user_id"),region});
     }else if(r.path=="/api/cases/delete"){
         require(p,"case.manage_district");db.call("CALL sp_delete_case(?)",{integer(f,"case_id")});
     }else if(r.path=="/api/reports/create"){

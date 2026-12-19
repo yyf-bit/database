@@ -63,19 +63,26 @@ FROM workbench_region w JOIN v_staff_officers o USING(user_id)
 WHERE o.account_status='active' AND w.region_code IN (SELECT region_code FROM v_authorized_district);
 DROP PROCEDURE IF EXISTS sp_set_area_duty;
 DELIMITER //
-CREATE PROCEDURE sp_set_area_duty(IN lapd INT UNSIGNED,IN lasd INT UNSIGNED)
+CREATE PROCEDURE sp_set_area_duty(IN target_id INT UNSIGNED,IN target_area VARCHAR(16))
 SQL SECURITY DEFINER
 BEGIN
- DECLARE n INT;
+ DECLARE locked_id INT UNSIGNED DEFAULT NULL;
  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
  START TRANSACTION;
  IF NOT COALESCE(fn_has_permission('case.manage_district'),0)
  OR (SELECT COUNT(DISTINCT region_code) FROM v_authorized_district WHERE region_code IN ('LAPD','LASD'))<>2
  THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Manager required'; END IF;
- SELECT COUNT(*) INTO n FROM v_staff_officers WHERE account_status='active' AND user_id IN (lapd,lasd) FOR UPDATE;
- IF n<>2 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Select two different officers'; END IF;
- DELETE w FROM workbench_region w JOIN v_staff_officers o USING(user_id);
- INSERT INTO workbench_region VALUES(lapd,'LAPD'),(lasd,'LASD');
+ IF target_area IS NULL OR BINARY target_area NOT IN ('LAPD','LASD','NONE')
+ THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Invalid region'; END IF;
+ -- Lock the account even when it has no current district.
+ SELECT user_id INTO locked_id FROM user_account
+ WHERE user_id=target_id AND account_status='active' FOR UPDATE;
+ IF locked_id IS NULL OR NOT EXISTS(SELECT 1 FROM v_staff_officers WHERE user_id=locked_id FOR UPDATE)
+ THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Active officer required'; END IF;
+ DELETE FROM workbench_region WHERE user_id=locked_id;
+ IF target_area<>'NONE' THEN
+   INSERT INTO workbench_region(user_id,region_code) VALUES(locked_id,target_area);
+ END IF;
  COMMIT;
 END//
 DELIMITER ;
