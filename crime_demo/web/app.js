@@ -42,55 +42,13 @@ accountNames.set('public_demo','公众用户');
 function displayAccount(text){
   return String(text??'').replace(/\b[a-z0-9_]+_demo\b/gi,id=>accountNames.get(id)||id.slice(0,-5));
 }
-let loginRevision=0, fillTimer, passwordOwner='';
-function invalidateFill(){
-  clearTimeout(fillTimer);
-  loginRevision++;
-}
-function loginAccount(){
+let passwordOwner='';
+$('#password').addEventListener('input',()=>{
   const selected=$('#username').value;
-  return selected==='custom'?$('#staff-id').value.trim():selected;
-}
-async function fillPassword(manual=false){
-  invalidateFill();
-  const revision=loginRevision, account=loginAccount();
-  if(!window.PasswordCredential||!navigator.credentials||!$('#login-page').open)return;
-  const previous=$('#password').value;
-  if(!manual&&(!account||(previous&&passwordOwner===account)))return;
-  try{
-    const saved=await navigator.credentials.get({password:true,mediation:manual?'required':'silent'});
-    if(!saved||revision!==loginRevision||!$('#login-page').open||account!==loginAccount())return;
-    if(manual&&!account&&$('#username').value==='custom'&&/^staff_[a-z][a-z0-9_]{2,23}$/.test(saved.id)){
-      $('#staff-id').value=saved.id;
-    }
-    if(saved.id!==loginAccount()){
-      if(manual)$('#login-error').textContent='请选择与当前账号匹配的密码。';
-      return;
-    }
-    if($('#password').value!==previous)return;
-    passwordOwner=saved.id;
-    $('#password').value=saved.password;
-    $('#login-error').textContent='';
-  }catch{
-    if(manual&&revision===loginRevision)$('#login-error').textContent='无法读取已保存的密码，请手动输入。';
-  }
-}
-$('#password').addEventListener('input',()=>{invalidateFill();passwordOwner=loginAccount();});
-$('#staff-id').addEventListener('input',()=>{
-  invalidateFill();
-  $('#login-error').textContent='';
-  fillTimer=setTimeout(()=>fillPassword(),300);
+  passwordOwner=selected==='custom'?$('#staff-id').value.trim():selected;
 });
-$('#login-page').addEventListener('close',()=>{
-  invalidateFill();
-  $('#password').value='';
-});
-const savedLogin=button('使用已保存的密码',()=>fillPassword(true),'quiet small');
-if(window.PasswordCredential)$('.password-tools').append(savedLogin);
-else {
-  $('#remember').hidden=true;
-  $('#remember').parentElement.lastChild.textContent='可使用浏览器自带的密码管理器保存密码';
-}
+$('#staff-id').addEventListener('input',()=>{$('#login-error').textContent='';});
+$('#login-page').addEventListener('close',()=>{$('#password').value='';passwordOwner='';});
 function syncLogin(){
   const custom=$('#username').value==='custom', input=$('#staff-id');
   input.hidden=input.disabled=!custom;
@@ -114,7 +72,6 @@ function loginDialog(page){
   $('#login-error').textContent='';$('#password').value='';
   syncLogin();
   $('#login-page').showModal();
-  fillPassword();
   ($('#staff-id').disabled?$('#password'):$('#staff-id')).focus();
 }
 function showLogin(){
@@ -821,18 +778,14 @@ async function renderAudit(initialRead=api){
   await load(initialRead);
 }
 
-$('#username').addEventListener('change',()=>{syncLogin();fillPassword();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();invalidateFill();$('#login-error').textContent='';$('#login-button').disabled=true;try{const selected=$('#username').value;
+$('#username').addEventListener('change',()=>{syncLogin();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();$('#login-error').textContent='';$('#login-button').disabled=true;try{const selected=$('#username').value;
 const username=selected==='custom'?$('#staff-id').value.trim():selected;
 if(selected==='custom'&&!/^staff_[a-z][a-z0-9_]{2,23}$/.test(username))throw new Error('请输入 staff_ 开头的工作人员账号');
 const password=$('#password').value;
 if(passwordOwner!==username&&!window.confirm('密码框保留了之前的密码。确定用这个密码登录当前账号吗？'))return;
 const data=await api('/api/login',{username,password});
-if($('#remember').checked&&window.PasswordCredential){
-  try{await navigator.credentials.store(new PasswordCredential({id:username,name:displayAccount(username),password}));}
-  catch{message('浏览器未保存密码，请检查密码管理器设置');}
-}
-$('#remember').checked=false;$('#staff-id').value='';syncLogin();$('#password').value='';sessionStorage.setItem('staff','yes');state.page='';showApp(data);await loadPage();}catch(error){$('#login-error').textContent=error.message;}finally{$('#login-button').disabled=false;}});
+$('#staff-id').value='';syncLogin();$('#password').value='';sessionStorage.setItem('staff','yes');state.page='';showApp(data);await loadPage();}catch(error){$('#login-error').textContent=error.message;}finally{$('#login-button').disabled=false;}});
 $('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('staff');location.replace('/');}catch(e){message(e.message);}});
 $('#refresh').addEventListener('click',()=>{
   if(state.page==='victims')victimCache=null;
