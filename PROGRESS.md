@@ -143,3 +143,6 @@ crime_demo/src/main.cpp 增加认证日志和会话过期处理，/api/audit?kin
 按用户更正，技术人员只开通账号。database/app/create_staff.sql 已部署，管理人员通过调整区域负责人指定两个不同办案人员，未分配人员无案件。crime_demo/src/main.cpp、web/app.js、web/index.html 已编译部署 8088。临时账号网站登录、注销、未分配统计和管理候选列表通过，已清理。Edge 登录控件通过。未实际替换现有负责人或保存真实密码。后续在隔离库测试分工变更，其他环境在 area_duty.sql 后执行 create_staff.sql。
 账号与分工提交 ecf26c7，未推送。
 已同步 crime_demo/web 下 index.html、app.js、style.css 至 bin/web。Edge 1366 和 375 宽度实测复选框 15px，开通账号表单双列和单列均无横向溢出。
+布局提交 0c9550d，待按需推送。
+crime_demo/web/app.js 已加入浏览器静默回填和账号切换保护，待验证。
+已部署，node 语法和 Edge 模拟凭据五项检查通过。实际静默回填取决于浏览器授权。

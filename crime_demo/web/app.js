@@ -42,18 +42,49 @@ accountNames.set('public_demo','公众用户');
 function displayAccount(text){
   return String(text??'').replace(/\b[a-z0-9_]+_demo\b/gi,id=>accountNames.get(id)||id.slice(0,-5));
 }
-const savedLogin=button('使用已保存的密码',async()=>{
+let loginRevision=0, fillTimer;
+function invalidateFill(){
+  clearTimeout(fillTimer);
+  loginRevision++;
+}
+function loginAccount(){
+  const selected=$('#username').value;
+  return selected==='custom'?$('#staff-id').value.trim():selected;
+}
+async function fillPassword(manual=false){
+  invalidateFill();
+  const revision=loginRevision, account=loginAccount();
+  if(!window.PasswordCredential||!navigator.credentials||!$('#login-page').open)return;
+  if(!manual&&(!account||$('#password').value))return;
   try{
-    const saved=await navigator.credentials.get({password:true,mediation:'required'});
-    if(!saved)return;
-    const select=$('#username'), key=saved.id.startsWith('staff_')?'custom':saved.id;
-    if(!Array.from(select.options).some(o=>o.value===key))throw new Error();
-    select.value=key;
-    select.dispatchEvent(new Event('change'));
-    if(key==='custom')$('#staff-id').value=saved.id;
+    const saved=await navigator.credentials.get({password:true,mediation:manual?'required':'silent'});
+    if(!saved||revision!==loginRevision||!$('#login-page').open||account!==loginAccount())return;
+    if(manual&&!account&&$('#username').value==='custom'&&/^staff_[a-z][a-z0-9_]{2,23}$/.test(saved.id)){
+      $('#staff-id').value=saved.id;
+    }
+    if(saved.id!==loginAccount()){
+      if(manual)$('#login-error').textContent='请选择与当前账号匹配的密码。';
+      return;
+    }
+    if(!manual&&$('#password').value)return;
     $('#password').value=saved.password;
-  }catch{$('#login-error').textContent='请在当前入口选择对应身份的已保存账号。';}
-},'quiet small');
+    $('#login-error').textContent='';
+  }catch{
+    if(manual&&revision===loginRevision)$('#login-error').textContent='无法读取已保存的密码，请手动输入。';
+  }
+}
+$('#password').addEventListener('input',invalidateFill);
+$('#staff-id').addEventListener('input',()=>{
+  invalidateFill();
+  $('#password').value='';
+  $('#login-error').textContent='';
+  fillTimer=setTimeout(()=>fillPassword(),300);
+});
+$('#login-page').addEventListener('close',()=>{
+  invalidateFill();
+  $('#password').value='';
+});
+const savedLogin=button('使用已保存的密码',()=>fillPassword(true),'quiet small');
 if(window.PasswordCredential)$('.password-tools').append(savedLogin);
 else {
   $('#remember').hidden=true;
@@ -83,6 +114,7 @@ function loginDialog(page){
   $('#login-error').textContent='';$('#password').value='';
   syncLogin();
   $('#login-page').showModal();
+  fillPassword();
   ($('#staff-id').disabled?$('#password'):$('#staff-id')).focus();
 }
 function showLogin(){
@@ -789,8 +821,8 @@ async function renderAudit(initialRead=api){
   await load(initialRead);
 }
 
-$('#username').addEventListener('change',()=>{syncLogin();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();$('#login-error').textContent='';$('#login-button').disabled=true;try{const selected=$('#username').value;
+$('#username').addEventListener('change',()=>{syncLogin();fillPassword();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();invalidateFill();$('#login-error').textContent='';$('#login-button').disabled=true;try{const selected=$('#username').value;
 const username=selected==='custom'?$('#staff-id').value.trim():selected;
 if(selected==='custom'&&!/^staff_[a-z][a-z0-9_]{2,23}$/.test(username))throw new Error('请输入 staff_ 开头的工作人员账号');
 const password=$('#password').value;
