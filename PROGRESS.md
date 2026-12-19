@@ -146,3 +146,6 @@ crime_demo/src/main.cpp 增加认证日志和会话过期处理，/api/audit?kin
 布局提交 0c9550d，待按需推送。
 crime_demo/web/app.js 已加入浏览器静默回填和账号切换保护，待验证。
 已部署，node 语法和 Edge 模拟凭据五项检查通过。实际静默回填取决于浏览器授权。
+回填提交 81cef49，未推送。
+按要求在 crime_demo/web/app.js 保留换号时的密码，匹配时回填，跨账号提交前确认。已同步至 bin/web。
+Edge 模拟验证换号保留、自定义账号保留、确认取消和匹配回填通过。

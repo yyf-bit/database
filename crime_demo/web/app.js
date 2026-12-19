@@ -42,7 +42,7 @@ accountNames.set('public_demo','公众用户');
 function displayAccount(text){
   return String(text??'').replace(/\b[a-z0-9_]+_demo\b/gi,id=>accountNames.get(id)||id.slice(0,-5));
 }
-let loginRevision=0, fillTimer;
+let loginRevision=0, fillTimer, passwordOwner='';
 function invalidateFill(){
   clearTimeout(fillTimer);
   loginRevision++;
@@ -55,7 +55,8 @@ async function fillPassword(manual=false){
   invalidateFill();
   const revision=loginRevision, account=loginAccount();
   if(!window.PasswordCredential||!navigator.credentials||!$('#login-page').open)return;
-  if(!manual&&(!account||$('#password').value))return;
+  const previous=$('#password').value;
+  if(!manual&&(!account||(previous&&passwordOwner===account)))return;
   try{
     const saved=await navigator.credentials.get({password:true,mediation:manual?'required':'silent'});
     if(!saved||revision!==loginRevision||!$('#login-page').open||account!==loginAccount())return;
@@ -66,17 +67,17 @@ async function fillPassword(manual=false){
       if(manual)$('#login-error').textContent='请选择与当前账号匹配的密码。';
       return;
     }
-    if(!manual&&$('#password').value)return;
+    if($('#password').value!==previous)return;
+    passwordOwner=saved.id;
     $('#password').value=saved.password;
     $('#login-error').textContent='';
   }catch{
     if(manual&&revision===loginRevision)$('#login-error').textContent='无法读取已保存的密码，请手动输入。';
   }
 }
-$('#password').addEventListener('input',invalidateFill);
+$('#password').addEventListener('input',()=>{invalidateFill();passwordOwner=loginAccount();});
 $('#staff-id').addEventListener('input',()=>{
   invalidateFill();
-  $('#password').value='';
   $('#login-error').textContent='';
   fillTimer=setTimeout(()=>fillPassword(),300);
 });
@@ -94,7 +95,6 @@ function syncLogin(){
   const custom=$('#username').value==='custom', input=$('#staff-id');
   input.hidden=input.disabled=!custom;
   input.required=custom;
-  $('#password').value='';
 }
 function loginDialog(page){
   const select=$('#username');
@@ -821,11 +821,12 @@ async function renderAudit(initialRead=api){
   await load(initialRead);
 }
 
-$('#username').addEventListener('change',()=>{syncLogin();fillPassword();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#password').value='';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
+$('#username').addEventListener('change',()=>{syncLogin();fillPassword();$('#role-hint').textContent=roleHints[$('#username').value]||'';$('#login-error').textContent='';});$('#role-hint').textContent=roleHints[$('#username').value];
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();invalidateFill();$('#login-error').textContent='';$('#login-button').disabled=true;try{const selected=$('#username').value;
 const username=selected==='custom'?$('#staff-id').value.trim():selected;
 if(selected==='custom'&&!/^staff_[a-z][a-z0-9_]{2,23}$/.test(username))throw new Error('请输入 staff_ 开头的工作人员账号');
 const password=$('#password').value;
+if(passwordOwner!==username&&!window.confirm('密码框保留了之前的密码。确定用这个密码登录当前账号吗？'))return;
 const data=await api('/api/login',{username,password});
 if($('#remember').checked&&window.PasswordCredential){
   try{await navigator.credentials.store(new PasswordCredential({id:username,name:displayAccount(username),password}));}
