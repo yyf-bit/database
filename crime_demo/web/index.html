@@ -18,13 +18,16 @@
         <p class="eyebrow">身份验证</p><h2>工作人员登录</h2>
         <p class="muted">请选择身份并输入登录密码。</p>
         <label for="username">登录身份</label>
-        <select id="username" name="username" autocomplete="username">
+        <select id="username">
           <option value="officer_demo">普通办案人员甲</option>
           <option value="officer_second_demo">普通办案人员乙</option>
           <option value="manager_demo">辖区管理人员</option>
           <option value="technician_demo">技术维护人员</option>
+                  <option value="custom">其他办案或管理账号</option>
         </select>
+        <input id="staff-id" name="username" autocomplete="username" aria-label="工作人员账号" placeholder="staff_ 开头的账号" maxlength="30" hidden disabled>
         <p id="role-hint" class="role-hint"></p>
+        <label style="display:flex;align-items:center;justify-content:center;gap:8px"><input type="checkbox" id="remember" style="width:auto;min-height:0;height:auto">记住密码（由浏览器保存）</label>
         <label for="password">登录密码</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="255" placeholder="输入登录密码">
         <p id="login-error" class="error-text" role="alert"></p>

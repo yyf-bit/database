@@ -203,7 +203,7 @@ const char* staffAction(const Request& r){
         {"/api/reports/remove","移除历史报告"},{"/api/cases/create","新增案件"},
         {"/api/cases/update","修改案件"},{"/api/cases/delete","删除案件"},
         {"/api/duty","调整区域负责人"},{"/api/accounts/status","变更账号状态"},
-        {"/api/accounts/role","调整账号角色"}
+        {"/api/accounts/role","调整账号角色"},{"/api/accounts/create","开通工作人员账号"}
     };
     const auto& actions=r.method=="GET"?queries:changes;
     auto it=actions.find(r.path);
@@ -224,6 +224,7 @@ Response handle(const Request&r){
         if(user=="officer_demo"||user=="officer_second_demo"||user=="manager_demo"||user=="technician_demo")actor=user;
         auto password=field(f,"password",255);
         if(user=="public_demo"||user=="root"||!std::all_of(user.begin(),user.end(),[](unsigned char c){return std::isalnum(c)||c=='_';}))throw Error(401,"请使用工作人员账号登录");
+        if(user.rfind("staff_",0)==0)actor=user;
         {std::lock_guard<std::mutex>lock(attemptsMutex);auto&a=attempts[user];if(Clock::now()-a.since>std::chrono::minutes(1))a=Attempt{};if(a.count>=8)throw Error(429,"尝试次数过多，请一分钟后重试");a.count++;}
         auto s=std::make_shared<Session>();s->user=user;s->db=std::make_unique<Database>(user,password);auto p=profile(*s->db);
         if(p.empty()||value(p[0],"account_status")!="active")throw Error(403,"该业务账号已停用或未配置权限");
@@ -295,11 +296,15 @@ Response handle(const Request&r){
     if(r.method=="POST"){
         auto i=r.headers.find("x-csrf-token");if(i==r.headers.end()||i->second!=s->csrf)throw Error(403,"操作凭证无效，请刷新页面");
     }
-    if(has(p,"account.manage")&&!aggregate&&r.path!="/api/profile"&&r.path!="/api/logout"&&r.path!="/api/audit"&&r.path!="/api/accounts"&&r.path!="/api/accounts/status"&&r.path!="/api/accounts/role")
+    if(has(p,"account.manage")&&!aggregate&&r.path!="/api/profile"&&r.path!="/api/logout"&&r.path!="/api/audit"&&r.path!="/api/accounts"&&r.path!="/api/accounts/status"&&r.path!="/api/accounts/role"&&r.path!="/api/accounts/create")
         throw Error(403,"技术人员仅可使用维护功能");
     auto&db=*s->db;
     if(r.method=="GET"){
         if(r.path=="/api/profile")return {200,"{\"profile\":"+json(p)+",\"csrf\":"+quote(s->csrf)+"}"};
+        if(r.path=="/api/duty/options"){
+            require(p,"case.manage_district");
+            return {200,json(db.select("SELECT * FROM v_duty_options ORDER BY user_id"))};
+        }
         if(r.path=="/api/duty"){
             require(p,"case.read");
             return {200,json(db.select("SELECT * FROM v_area_duty ORDER BY region_code"))};
@@ -462,7 +467,7 @@ Response handle(const Request&r){
         db.call("CALL sp_area_update(?,?,?,?)",{id,status,optional(date(f,"close_time",false)),optional(field(f,"case_desc",4000,false))});
     }else if(r.path=="/api/duty"){
         require(p,"case.manage_district");
-        db.call("CALL sp_set_area_duty(?)",{integer(f,"lapd_user_id")});
+        db.call("CALL sp_set_area_duty(?,?)",{integer(f,"lapd_user_id"),integer(f,"lasd_user_id")});
     }else if(r.path=="/api/cases/delete"){
         require(p,"case.manage_district");db.call("CALL sp_delete_case(?)",{integer(f,"case_id")});
     }else if(r.path=="/api/reports/create"){
@@ -473,6 +478,13 @@ Response handle(const Request&r){
         require(p,"analysis.run");db.call("CALL sp_remove_my_report(?)",{integer(f,"request_id")});
     }else if(r.path=="/api/reports/generate"){
         require(p,"analysis.run");db.call("CALL sp_case_digest(?)",{integer(f,"request_id")});
+    }else if(r.path=="/api/accounts/create"){
+        require(p,"account.manage");
+        auto user=field(f,"username",30), role=field(f,"role_code",10);
+        auto password=field(f,"password",64);
+        if(role!="manager"&&role!="officer")throw Error(400,"请选择办案或管理人员");
+        try{db.call("CALL sp_create_staff(?,?,?)",{user,role,password});}
+        catch(const Error&){throw Error(400,"开通失败，请检查账号是否重复、密码要求及数据库授权");}
     }else if(r.path=="/api/accounts/status"){
         require(p,"account.manage");auto status=field(f,"account_status",20);if(status!="active"&&status!="disable")throw Error(400,"无效账号状态");db.call("CALL sp_set_account_status(?,?)",{integer(f,"user_id"),status});
     }else if(r.path=="/api/accounts/role"){

@@ -137,3 +137,7 @@ crime_demo/src/main.cpp 增加认证日志和会话过期处理，/api/audit?kin
 2026-12-18 侧栏降噪。定位到 loadPage 各模块首屏 GET，计划只跳过侧栏自动加载成功记录，保留主动查询、明细、写入与异常日志。
 已更新 crime_demo/web/app.js 和 src/main.cpp，侧栏首屏请求带标记，仅跳过指定成功 GET。已编译部署 8088，尚未浏览器实测。
 侧栏日志调整提交 83c5fea。后续可对比侧栏访问与主动查询。
+已推送 5 个提交至 yyf-bit/database，ls-remote 确认 main 为 4ef6f786b04eef0603d956d37c16053282d3d9f9。此回执仅本地保存。
+账号开通与记住密码。已核对本地 MySQL，计划新增受限过程和账号接口，登录使用浏览器密码管理器，最后编译验证。
+已编译 crime_demo/src/main.cpp，新增 database/app/create_staff.sql，待验证新账号。
+按用户更正，技术人员只开通账号。database/app/create_staff.sql 已部署，管理人员通过调整区域负责人指定两个不同办案人员，未分配人员无案件。crime_demo/src/main.cpp、web/app.js、web/index.html 已编译部署 8088。临时账号网站登录、注销、未分配统计和管理候选列表通过，已清理。Edge 登录控件通过。未实际替换现有负责人或保存真实密码。后续在隔离库测试分工变更，其他环境在 area_duty.sql 后执行 create_staff.sql。
