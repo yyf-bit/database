@@ -54,7 +54,7 @@ const savedLogin=button('使用已保存的密码',async()=>{
     $('#password').value=saved.password;
   }catch{$('#login-error').textContent='请在当前入口选择对应身份的已保存账号。';}
 },'quiet small');
-if(window.PasswordCredential)$('#password').after(savedLogin);
+if(window.PasswordCredential)$('.password-tools').append(savedLogin);
 else {
   $('#remember').hidden=true;
   $('#remember').parentElement.lastChild.textContent='可使用浏览器自带的密码管理器保存密码';
@@ -710,7 +710,7 @@ function createStaff(){
   const role=field('业务角色','role_code','select','officer',{items:['officer','manager'].map(k=>[k,roleNames[k]])});
   openModal('开通工作人员账号',formShell([
     role,
-    field('登录账号（自动添加 staff_ 前缀）','suffix','text','',{required:true,pattern:'[a-z][a-z0-9_]{2,23}',autocomplete:'off',full:true}),
+    field('登录账号（自动添加 staff_ 前缀）','suffix','text','',{required:true,pattern:'[a-z][a-z0-9_]{2,23}',autocomplete:'off'}),
     el('p',{class:'note full'},'输入 3–24 位小写字母、数字或下划线，以字母开头。办案人员开通后由管理人员分配辖区。管理人员负责两个区域。'),
     field('初始密码','password','password','',{required:true,minLength:12,maxLength:64,autocomplete:'new-password'}),
     field('确认密码','confirm','password','',{required:true,autocomplete:'new-password'}),

@@ -139,3 +139,32 @@
 .source-line strong{text-align:right}
 .source-track{display:flex;height:16px;border-radius:5px;overflow:hidden;background:#eef3fa}
 #app .category-filters + div .metric strong{white-space:normal;overflow-wrap:anywhere;text-align:center;text-wrap:balance}
+
+#login-page .password-tools,
+#login-page .password-tools label {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:0;
+  font-size:13px;
+}
+#login-page .password-tools {gap:4px 16px}
+#login-page .password-tools label {cursor:pointer;min-height:32px}
+#login-page #remember {
+  width:15px;
+  height:15px;
+  min-width:0;
+  min-height:0;
+  flex:none;
+  padding:0;
+  margin:0;
+  accent-color:#2459cf;
+}
+.form-grid > .note.full {grid-column:1/-1;margin:0;text-align:center;line-height:1.6}
+#modal .form-grid:has([name="suffix"]) {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
+#modal .form-grid:has([name="suffix"]) label {display:grid;gap:6px}
+@media(max-width:600px){
+  #modal .form-grid:has([name="suffix"]) {grid-template-columns:minmax(0,1fr)}
+}
